@@ -11,7 +11,7 @@ import { isModuleOn, SITE_URL } from "@/lib/site";
  * you change a page's content, not on every deploy. Flow pages (/bedankt) and
  * switched-off modules are left out on purpose.
  */
-const CONTENT_UPDATED = "2026-11-01";
+const CONTENT_UPDATED = "2026-12-13";
 
 const paths = [
   "/",
@@ -20,6 +20,7 @@ const paths = [
   ...(isModuleOn("materialenbibliotheek")
     ? ["/materialenbibliotheek", ...MATERIALS.map((m) => `/materialenbibliotheek/${m.slug}`)]
     : []),
+  ...(isModuleOn("configurator") ? ["/configurator"] : []),
   "/collecties",
   ...collecties.map((c) => `/collecties/${c.slug}`),
   ...GLASS_DOORS.map((d) => `/collecties/glas/${d.slug}`),

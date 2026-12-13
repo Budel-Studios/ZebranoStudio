@@ -204,6 +204,39 @@
   }
 }
 
+/* Range slider of the configurator: hairline track, round thumb. */
+.cfg-range {
+  appearance: none;
+  height: 28px;
+  width: 100%;
+  background: none;
+}
+.cfg-range::-webkit-slider-runnable-track {
+  height: 2px;
+  background: var(--color-border);
+}
+.cfg-range::-moz-range-track {
+  height: 2px;
+  background: var(--color-border);
+}
+.cfg-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  margin-top: -10px;
+  border-radius: 9999px;
+  background: var(--color-background);
+  border: 1.5px solid var(--color-foreground);
+  cursor: pointer;
+}
+.cfg-range::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background: var(--color-background);
+  border: 1.5px solid var(--color-foreground);
+}
+
 @utility no-scrollbar {
   scrollbar-width: none;
   &::-webkit-scrollbar {

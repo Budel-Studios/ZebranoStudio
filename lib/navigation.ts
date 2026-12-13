@@ -110,6 +110,7 @@ export const footerColumns: Array<{ title: string; links: Array<{ label: string;
       { label: "Roomdividers", href: "/roomdividers" },
       { label: "Materialen", href: "/materialen" },
       { label: "Materialenbibliotheek", href: "/materialenbibliotheek", module: "materialenbibliotheek" },
+      { label: "Stel je deur samen", href: "/configurator", module: "configurator" },
     ],
   },
   {

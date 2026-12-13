@@ -16,8 +16,8 @@ export const SITE_NAME = "Zebrano Studio";
  * published. Switch one on only when its content is real.
  */
 export const MODULES = {
-  /** Door configurator. Off until there is a real configurator. */
-  configurator: false,
+  /** Door configurator (/configurator) — 3D, sample range in data/configurator.ts (since 13-12-2026). */
+  configurator: true,
   /** "Alle projecten" — only real projects with permission (data/projecten.ts). */
   projecten: false,
   /** "Het Studiojournaal" — articles (later as MDX, like the Kozijnstudio kennisbank). */

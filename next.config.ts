@@ -22,8 +22,6 @@ const redirects: Array<{ source: string; destination: string }> = [
   { source: "/collections/FineerCollection", destination: "/collecties/fineer" },
   { source: "/collections/ThreeDCollection", destination: "/collecties/3d" },
   { source: "/collections/AtelierCollection", destination: "/collecties/atelier" },
-  // Remove this line when MODULES.configurator goes live (lib/site.ts).
-  { source: "/configurator", destination: "/contact" },
   { source: "/inspiration", destination: "/collecties" },
   { source: "/architects", destination: "/architecten" },
   { source: "/aboutus", destination: "/ons-verhaal" },
