@@ -7,8 +7,8 @@ import { submitAanvraag } from "@/app/contact/actions";
 import { Arrow } from "@/components/ui/arrow";
 import { button } from "@/components/ui/button";
 import {
-  configCode, DESIGNS, EXECS, encodeState, FINISHES, FRAMES, getDesign, GLASS, GRAINS, handlesFor, limits, METALS, nameOf,
-  normalize, OPEN_QUESTIONS, PATTERNS, RELIEFS, ROOMS, RULES, SHEENS, SPECIES, summaryRows, visibleSteps,
+  configCode, DESIGNS, EXECS, encodeState, FINISHES, FRAMES, getDesign, getPhotoRoom, GLASS, GRAINS, handlesFor, limits, METALS, nameOf,
+  normalize, OPEN_QUESTIONS, PATTERNS, PHOTO_ROOMS, RELIEFS, ROOMS, RULES, SHEENS, SPECIES, summaryRows, visibleSteps,
   type ConfigState, type Design, type Option,
 } from "@/data/configurator";
 import { woodBase, woodCanvas, type WoodOpts } from "@/components/configurator/textures";
@@ -112,6 +112,8 @@ export function Configurator({ initial }: { initial: Partial<ConfigState> | null
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const hostRef = useRef<HTMLDivElement>(null);
+  const frameRef = useRef<HTMLDivElement>(null);
+  const [stage, setStage] = useState({ w: 0, h: 0 });
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<ConfiguratorScene | null>(null);
@@ -149,8 +151,8 @@ export function Configurator({ initial }: { initial: Partial<ConfigState> | null
     let alive = true;
     import("@/components/configurator/scene")
       .then(({ ConfiguratorScene }) => {
-        if (!alive || !hostRef.current || !canvasRef.current) return;
-        sceneRef.current = new ConfiguratorScene(hostRef.current, canvasRef.current);
+        if (!alive || !frameRef.current || !canvasRef.current) return;
+        sceneRef.current = new ConfiguratorScene(frameRef.current, canvasRef.current);
         setStatus("ready");
       })
       .catch(() => alive && setStatus("error"));
@@ -160,6 +162,35 @@ export function Configurator({ initial }: { initial: Partial<ConfigState> | null
       sceneRef.current = null;
     };
   }, []);
+
+  // Stage size, to place the photo so its door opening stays in view.
+  useEffect(() => {
+    const el = hostRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setStage({ w: el.clientWidth, h: el.clientHeight }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const photo = getPhotoRoom(s.room);
+  const frameStyle = useMemo(() => {
+    if (!photo || !stage.w) return undefined;
+    // Cover the stage where possible, but never crop the opening (with room for a sliding door's run).
+    const runW = (photo.x1 - photo.x0) * (s.exec === "schuifdeur" ? 2.6 : 1.3);
+    // Keep the opening between the room buttons (top) and the summary (bottom).
+    const padTop = 56, padBottom = stage.w < 640 ? 76 : 70, band = Math.max(120, stage.h - padTop - padBottom);
+    const scale = Math.min(Math.max(stage.w / photo.w, stage.h / photo.h), band / (photo.y1 - photo.y0), stage.w / runW);
+    const w = photo.w * scale, h = photo.h * scale;
+    const place = (size: number, box: number, focus: number, at: number) =>
+      size <= box ? (box - size) / 2 : Math.min(0, Math.max(box - size, at - focus * scale));
+    return {
+      width: w,
+      height: h,
+      left: place(w, stage.w, (photo.x0 + photo.x1) / 2, stage.w / 2),
+      top: place(h, stage.h, (photo.y0 + photo.y1) / 2, padTop + band / 2),
+    };
+  }, [photo, stage, s.exec]);
+  const room3d = !photo;
 
   const sceneKey = useMemo(() => encodeState(s), [s]);
   useEffect(() => {
@@ -185,21 +216,46 @@ export function Configurator({ initial }: { initial: Partial<ConfigState> | null
       <div className="mx-auto grid h-full max-w-[1600px] gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(380px,460px)]">
         {/* 3D view */}
         <div ref={hostRef} className="sticky top-[72px] z-10 h-[46svh] min-h-[300px] overflow-hidden rounded-sm bg-sand sm:top-[80px] lg:relative lg:top-0 lg:h-full">
-          <canvas ref={canvasRef} className="absolute inset-0 size-full cursor-grab touch-pan-y active:cursor-grabbing" aria-label="3D-weergave van je deur. Sleep om rond te kijken." />
+          {photo && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={photo.src} alt="" aria-hidden className="absolute inset-0 size-full scale-110 object-cover opacity-70 blur-2xl" />
+          )}
+          <div ref={frameRef} className="absolute inset-0" style={frameStyle}>
+            {photo && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={photo.src} alt={`Ruimte: ${photo.sub.toLowerCase()}`} className="absolute inset-0 size-full select-none" draggable={false} />
+            )}
+            <canvas ref={canvasRef} className={cn("absolute inset-0 size-full", room3d && "cursor-grab touch-pan-y active:cursor-grabbing")}
+              aria-label={room3d ? "3D-weergave van je deur. Sleep om rond te kijken." : "Je deur in de gekozen ruimte."} />
+          </div>
           {status !== "ready" && (
             <p className="absolute inset-0 grid place-items-center text-sm text-muted-foreground">
               {status === "error" ? "De 3D-weergave kon niet laden. Je kunt je deur wel samenstellen." : "De 3D-weergave laadt…"}
             </p>
           )}
           <div className="absolute inset-x-3 top-3 flex items-start justify-between gap-2 sm:inset-x-4 sm:top-4">
-            <div className="no-scrollbar -m-1 flex min-w-0 gap-1.5 overflow-x-auto p-1" role="group" aria-label="Kies de ruimte">
-              {ROOMS.map((r) => (
-                <button key={r.id} type="button" aria-pressed={s.room === r.id} onClick={() => set({ room: r.id })} title={r.sub}
-                  className={cn("h-9 shrink-0 rounded-sm border px-3 text-[0.8125rem] backdrop-blur-md transition-colors duration-300",
-                    s.room === r.id ? "border-foreground bg-foreground text-background" : "border-foreground/15 bg-background/80 hover:border-foreground")}>
-                  {r.name}
-                </button>
-              ))}
+            <div className="min-w-0">
+              <div className="no-scrollbar -m-1 flex gap-1.5 overflow-x-auto p-1" role="group" aria-label="Kies de ruimte">
+                {[...PHOTO_ROOMS.map((r) => ({ id: r.id as ConfigState["room"], name: r.name, sub: r.sub, on: s.room === r.id })),
+                  { id: (room3d ? s.room : "japandi") as ConfigState["room"], name: "3D", sub: "Vrij rondkijken in een 3D-ruimte", on: room3d }].map((r) => (
+                  <button key={r.name} type="button" aria-pressed={r.on} onClick={() => set({ room: r.id })} title={r.sub}
+                    className={cn("h-9 shrink-0 rounded-sm border px-3 text-[0.8125rem] backdrop-blur-md transition-colors duration-300",
+                      r.on ? "border-foreground bg-foreground text-background" : "border-foreground/15 bg-background/80 hover:border-foreground")}>
+                    {r.name}
+                  </button>
+                ))}
+              </div>
+              {room3d && (
+                <div className="no-scrollbar -m-1 mt-0.5 flex gap-1.5 overflow-x-auto p-1" role="group" aria-label="Kies de 3D-ruimte">
+                  {ROOMS.map((r) => (
+                    <button key={r.id} type="button" aria-pressed={s.room === r.id} onClick={() => set({ room: r.id })} title={r.sub}
+                      className={cn("h-8 shrink-0 rounded-sm border px-2.5 text-xs backdrop-blur-md transition-colors duration-300",
+                        s.room === r.id ? "border-foreground/60 bg-background text-foreground" : "border-foreground/10 bg-background/60 text-foreground/75 hover:border-foreground")}>
+                      {r.name}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
             <div className="flex shrink-0 gap-1.5">
               {hasMotion && (
@@ -207,9 +263,9 @@ export function Configurator({ initial }: { initial: Partial<ConfigState> | null
                   {open ? "Sluit" : "Open"}<span className="max-sm:hidden"> de deur</span>
                 </button>
               )}
-              <button type="button" onClick={() => sceneRef.current?.resetView()} className="h-9 rounded-sm border border-foreground/15 bg-background/80 px-3 text-[0.8125rem] backdrop-blur-md hover:border-foreground max-sm:hidden">
+              {room3d && <button type="button" onClick={() => sceneRef.current?.resetView()} className="h-9 rounded-sm border border-foreground/15 bg-background/80 px-3 text-[0.8125rem] backdrop-blur-md hover:border-foreground max-sm:hidden">
                 Beeld terug
-              </button>
+              </button>}
             </div>
           </div>
           <div className="pointer-events-none absolute inset-x-4 bottom-3 flex flex-wrap items-baseline gap-x-4 gap-y-1 sm:inset-x-6 sm:bottom-5">
@@ -502,7 +558,7 @@ function RequestForm({ s, onSent }: { s: ConfigState; onSent: () => void }) {
       `Aanvraag via de configurator (${code})`,
       "",
       ...summaryRows(s).map(([k, val]) => `${k}: ${val}`),
-      `Getoond in de ruimte: ${nameOf(ROOMS, s.room)} (alleen sfeer)`,
+      `Getoond in de ruimte: ${getPhotoRoom(s.room)?.name ?? nameOf(ROOMS, s.room)} (alleen sfeer)`,
       "",
       `Configuratie openen: ${link}`,
       ...(v("opmerking") ? ["", `Opmerking: ${v("opmerking")}`] : []),

@@ -225,6 +225,44 @@ export const ROOMS: Room[] = [
   { id: "hal", name: "Hal", sub: "Natuursteen en rust", wall: "#ebe7df", wallTex: "stuc", floor: "tegels", floorRgb: [214, 202, 182], light: "dag", props: ["bankje", "plant", "spiegel"] },
 ];
 
+/**
+ * Photo rooms: the door is rendered into the empty opening of a photo, from
+ * the photo's fixed viewpoint (no orbiting). Calibration in image pixels
+ * (864 × 1152): the front edge of the opening (x0, y0)–(x1, y1), the
+ * vanishing point (vx, vy) and an assumed real opening height `openH` in
+ * metres; `fov` is the assumed vertical field of view of the photo. Measured
+ * by eye on 13-12-2026 — adjust here if a door sits a few pixels off.
+ *
+ * SOURCE: supplied by the owner on 13-12-2026, origin and licence unknown
+ * (some look AI-generated). Confirm before launch — docs/beelden.md.
+ */
+export type PhotoRoomId = "beton" | "landhuis" | "herenhuis" | "keuken";
+export type PhotoRoom = {
+  id: PhotoRoomId;
+  name: string;
+  sub: string;
+  src: string;
+  w: number;
+  h: number;
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  vx: number;
+  vy: number;
+  openH: number;
+  fov: number;
+  /** Light comes from the back (windows behind the opening) or the side. */
+  light: "tegenlicht" | "zijlicht";
+};
+export const PHOTO_ROOMS: PhotoRoom[] = [
+  { id: "beton", name: "Gietvloer", sub: "Stuc en gietvloer, tuin achter", src: "/images/configurator/beton.jpg", w: 864, h: 1152, x0: 240, y0: 198, x1: 630, y1: 1001, vx: 432, vy: 640, openH: 2.6, fov: 58, light: "tegenlicht" },
+  { id: "landhuis", name: "Landhuis", sub: "Eiken balken en brede planken", src: "/images/configurator/landhuis.jpg", w: 864, h: 1152, x0: 247, y0: 218, x1: 612, y1: 1046, vx: 430, vy: 600, openH: 2.45, fov: 58, light: "tegenlicht" },
+  { id: "herenhuis", name: "Herenhuis", sub: "Visgraat en hoge ramen", src: "/images/configurator/herenhuis.jpg", w: 864, h: 1152, x0: 252, y0: 252, x1: 609, y1: 983, vx: 440, vy: 590, openH: 2.5, fov: 58, light: "zijlicht" },
+  { id: "keuken", name: "Keuken", sub: "Smalle doorgang, gietvloer", src: "/images/configurator/keuken.jpg", w: 864, h: 1152, x0: 428, y0: 248, x1: 662, y1: 944, vx: 480, vy: 560, openH: 2.6, fov: 58, light: "zijlicht" },
+];
+export const getPhotoRoom = (id: string) => PHOTO_ROOMS.find((r) => r.id === id) ?? null;
+
 export const PRICING: { enabled: boolean; currency: "EUR"; calc: (s: ConfigState) => Prijs } = {
   enabled: false,
   currency: "EUR",
@@ -245,7 +283,8 @@ export type StepId = "ontwerp" | "uitvoering" | "maten" | "materiaal" | "glas" |
 
 export type ConfigState = {
   step: StepId;
-  room: RoomId;
+  /** A photo room (default) or one of the 3D rooms. */
+  room: RoomId | PhotoRoomId;
   design: string;
   exec: UitvoeringSlug;
   leaves: 1 | 2;
@@ -271,7 +310,7 @@ export type ConfigState = {
 };
 
 export const DEFAULT_STATE: ConfigState = {
-  step: "ontwerp", room: "japandi", design: "lijn", exec: "draaideur", leaves: 1, hinge: "links", pivot: "links",
+  step: "ontwerp", room: "beton", design: "lijn", exec: "draaideur", leaves: 1, hinge: "links", pivot: "links",
   slide: "links", mount: "op", panels: 3, dDoor: "geen", dPos: "midden", width: 930, height: 2400, species: "eik",
   finish: "naturel", sheen: "mat", pattern: "recht", grain: "v", relief: "geen", glass: "helder", handle: "greeplijst",
   metal: "zwart", frame: "smal",
@@ -312,7 +351,7 @@ export function normalize(input: Partial<ConfigState>): ConfigState {
   const pick = <T extends { id: string }>(list: readonly T[], v: string, fb: string) => (list.some((o) => o.id === v) ? v : fb);
   s.design = pick(DESIGNS, s.design, DESIGNS[0].id);
   s.exec = pick(EXECS, s.exec, "draaideur") as UitvoeringSlug;
-  s.room = pick(ROOMS, s.room, ROOMS[0].id) as RoomId;
+  s.room = pick([...PHOTO_ROOMS, ...ROOMS], s.room, PHOTO_ROOMS[0].id) as ConfigState["room"];
   s.species = pick(SPECIES, s.species, "eik") as SpeciesId;
   s.finish = pick(FINISHES, s.finish, "naturel") as FinishId;
   s.glass = pick(GLASS, s.glass, "helder") as GlassId;

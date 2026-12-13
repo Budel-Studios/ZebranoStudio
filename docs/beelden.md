@@ -31,6 +31,17 @@ Bron: OneDrive `MTB Bouw/70_Marketing_en_merken/Zebrano Studio/2. Marketing/2. W
 Niet gebruikt: `Zebrano/IMG_0340.JPG` (onbewerkte versie van `makers-ontwerper`). Lege mappen in OneDrive: `Architects`, `Klaar/Trade`, `Klaar/Home Page/*` — daar kan later beeld voor de homepagehero, architecten en zakelijk in.
 
 
+## 0b. Kamerfoto's voor de configurator (13-12-2026) — `public/images/configurator/*.jpg`
+Aangeleverd door de eigenaar in de Claude-sessie van 13-12-2026 ("gebruik deze foto's voor de renders"): vier lege deuropeningen, 864 × 1152 px, gebruikt als achtergrond in de configurator (fotomodus; de 3D-deur wordt in de opening gezet, kalibratie in `PHOTO_ROOMS` in `data/configurator.ts`).
+| Bestand | Ruimte in de configurator | Herkomst |
+|---|---|---|
+| `beton.jpg` | Gietvloer (stuc, gietvloer, tuin) | onbekend — lijkt AI-gegenereerd |
+| `landhuis.jpg` | Landhuis (eiken balken, brede planken) | onbekend — lijkt een echte foto |
+| `herenhuis.jpg` | Herenhuis (visgraat, hoge ramen) | onbekend — lijkt AI-gegenereerd |
+| `keuken.jpg` | Keuken (smalle doorgang, gietvloer) | onbekend — lijkt AI-gegenereerd |
+
+**Vóór livegang bevestigen:** waar komen ze vandaan en mogen we ze gebruiken? Komen ze van Pinterest, Instagram of een andere website, dan mogen ze niet online (harde regel: alleen eigen of gelicenseerd beeld). Zelf gegenereerde AI-beelden mogen als sfeerbeeld, nooit als echt project. Een vervanger moet een frontale foto zijn van een lege opening; daarna in `PHOTO_ROOMS` de hoeken van de opening en het verdwijnpunt opnieuw opmeten.
+
 ## 1. Sfeerbeelden uit het Lovable-ontwerp (november 2026) — `.jpg`
 
 Gegenereerd met AI in Robberts eigen Lovable-project (het ontwerp dat in november 2026 is overgenomen). **Ze tonen de stijl, niet echte Zebrano-projecten.** Lovable kent de gebruiker de rechten op de output toe. Gebruik ze dus niet als "ons werk" of als referentieproject. Vervang ze door eigen foto's zodra die er zijn, te beginnen met de hero van de homepage en de vijf glasontwerpen.

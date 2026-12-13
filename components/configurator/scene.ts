@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import {
-  byId, getDesign, GLASS, METALS, ROOMS, RULES, SHEENS, type ConfigState, type Room,
+  byId, getDesign, getPhotoRoom, GLASS, METALS, ROOMS, RULES, SHEENS, type ConfigState, type PhotoRoom, type Room,
 } from "@/data/configurator";
 import {
   mottled, parquetCanvas, planksCanvas, reliefCanvas, tilesCanvas, woodCanvas, type RGB,
@@ -47,9 +47,13 @@ export class ConfiguratorScene {
   private bounds = { half: 3, wallH: 2.8, depth: 6 };
   private view = { az: 0.4, pol: 0.09, dist: 5, tx: 0.35, ty: 1.2, zoom: 1 };
   private drag: { x: number; y: number } | null = null;
+  /** Set when the door is shown in a photo: fixed camera, transparent background. */
+  private photo: PhotoRoom | null = null;
+  private catcher: THREE.Mesh;
+  private catcherIn: THREE.Mesh;
 
   constructor(private host: HTMLElement, private canvas: HTMLCanvasElement) {
-    const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" }));
+    const r = (this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" }));
     r.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     r.outputColorSpace = THREE.SRGBColorSpace;
     r.toneMapping = THREE.ACESFilmicToneMapping;
@@ -71,7 +75,20 @@ export class ConfiguratorScene {
     this.sun.shadow.normalBias = 0.02;
     this.sun.shadow.radius = 4;
     this.lamp = new THREE.PointLight(0xffcf96, 0, 0, 2);
-    this.scene.add(this.hemi, this.sun, this.sun.target, this.lamp, this.roomGroup, this.doorGroup);
+    // Shadow catcher for photo mode: only the door's shadow is drawn on the photo's floor.
+    // Two planes: the floor in front of the wall, and the floor seen through the opening (scaled per photo).
+    const shadowMat = new THREE.ShadowMaterial({ opacity: 0.2 });
+    this.catcher = new THREE.Mesh(new THREE.PlaneGeometry(10, 4), shadowMat);
+    this.catcher.rotation.x = -Math.PI / 2;
+    this.catcher.position.set(0, 0.001, 2);
+    this.catcherIn = new THREE.Mesh(new THREE.PlaneGeometry(1, 3), shadowMat);
+    this.catcherIn.rotation.x = -Math.PI / 2;
+    this.catcherIn.position.set(0, 0.001, -1.5);
+    for (const c of [this.catcher, this.catcherIn]) {
+      c.receiveShadow = true;
+      c.visible = false;
+    }
+    this.scene.add(this.hemi, this.sun, this.sun.target, this.lamp, this.roomGroup, this.doorGroup, this.catcher, this.catcherIn);
 
     this.ro = new ResizeObserver(() => this.resize());
     this.ro.observe(host);
@@ -85,6 +102,7 @@ export class ConfiguratorScene {
   update(s: ConfigState) {
     const prev = this.s;
     this.s = s;
+    this.photo = getPhotoRoom(s.room);
     this.build();
     // Re-frame only when the size of the scene changed, so a material change keeps the view.
     if (!prev || prev.width !== s.width || prev.height !== s.height || prev.exec !== s.exec || prev.leaves !== s.leaves || prev.mount !== s.mount) this.frame();
@@ -116,8 +134,10 @@ export class ConfiguratorScene {
     const w = this.host.clientWidth, h = this.host.clientHeight;
     if (!w || !h) return;
     this.renderer.setSize(w, h, false);
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
+    if (!this.photo) {
+      this.camera.aspect = w / h;
+      this.camera.updateProjectionMatrix();
+    }
     this.frame();
     this.dirty = true;
   }
@@ -143,7 +163,11 @@ export class ConfiguratorScene {
       this.anim.forEach((f) => f(this.openT));
       this.dirty = true;
     }
-    if (this.dirty) {
+    if (this.dirty && this.photo) {
+      this.photoCamera(this.photo);
+      this.renderer.render(this.scene, this.camera);
+      this.dirty = false;
+    } else if (this.dirty) {
       const v = this.view, b = this.bounds;
       const r = v.dist * v.zoom;
       const maxAz = Math.asin(Math.min(0.95, (b.half - 0.35) / r));
@@ -165,7 +189,7 @@ export class ConfiguratorScene {
       c.setPointerCapture(e.pointerId);
     });
     c.addEventListener("pointermove", (e) => {
-      if (!this.drag) return;
+      if (!this.drag || this.photo) return;
       this.view.az -= (e.clientX - this.drag.x) * 0.005;
       if (e.pointerType === "mouse") this.view.pol += (e.clientY - this.drag.y) * 0.004;
       this.drag = { x: e.clientX, y: e.clientY };
@@ -177,12 +201,69 @@ export class ConfiguratorScene {
     c.addEventListener(
       "wheel",
       (e) => {
+        if (this.photo) return;
         e.preventDefault();
         this.view.zoom = Math.max(0.45, Math.min(1.15, this.view.zoom * (1 + e.deltaY * 0.001)));
         this.dirty = true;
       },
       { passive: false },
     );
+  }
+
+  /* ---------------- photo mode ---------------- */
+
+  /** Metres per image pixel on the wall plane (z = 0). */
+  private photoScale(p: PhotoRoom) {
+    return p.openH / (p.y1 - p.y0);
+  }
+
+  /**
+   * Camera that sees the wall plane exactly as the photo does: looking straight
+   * at the wall, principal point on the photo's vanishing point (view offset),
+   * opening centred on x = 0 with its bottom on the floor (y = 0).
+   */
+  private photoCamera(p: PhotoRoom) {
+    const k = this.photoScale(p);
+    const fpx = p.h / 2 / Math.tan((p.fov * Math.PI) / 360);
+    const cx = -((p.x0 + p.x1) / 2 - p.vx) * k, cy = (p.y1 - p.vy) * k;
+    const cam = this.camera;
+    cam.position.set(cx, cy, fpx * k);
+    cam.lookAt(cx, cy, 0);
+    const fullW = 2 * Math.max(p.vx, p.w - p.vx), fullH = 2 * Math.max(p.vy, p.h - p.vy);
+    cam.fov = (2 * Math.atan(fullH / 2 / fpx) * 180) / Math.PI;
+    cam.setViewOffset(fullW, fullH, fullW / 2 - p.vx, fullH / 2 - p.vy, p.w, p.h);
+    cam.updateProjectionMatrix();
+  }
+
+  private buildPhoto(p: PhotoRoom) {
+    const s = this.s!;
+    const k = this.photoScale(p), Wo = (p.x1 - p.x0) * k, Ho = p.openH;
+    this.renderer.setClearColor(0x000000, 0);
+    this.catcher.visible = this.catcherIn.visible = true;
+    this.catcherIn.scale.x = Wo;
+    // The door adapts to the opening in the photo (the configured size stays in the request).
+    const fw = s.frame === "wandvlak" ? 0.004 : 0.04;
+    const [W, H] =
+      s.exec === "draaideur" || s.exec === "taatsdeur" ? [Wo - 2 * fw, Ho - fw]
+      : s.exec === "schuifdeur" ? [Wo, s.mount === "in" ? Ho : Ho + 0.06]
+      : [Wo, Ho];
+    this.renderer.clippingPlanes =
+      s.exec === "schuifdeur" && s.mount === "in"
+        ? [new THREE.Plane(new THREE.Vector3(1, 0, 0), Wo / 2), new THREE.Plane(new THREE.Vector3(-1, 0, 0), Wo / 2)]
+        : [];
+    this.buildDoor(() => {}, W, H, true);
+    const back = p.light === "tegenlicht";
+    this.hemi.color.set(0xfffaf2);
+    this.hemi.groundColor.set(0xb8ab98);
+    this.hemi.intensity = 1.5;
+    this.sun.color.set(0xfff4e6);
+    // High and from the front: short shadows that fall into the opening, not across the photo's walls.
+    this.sun.intensity = back ? 1.7 : 2.1;
+    this.sun.position.set(back ? -0.8 : -1.6, 5, 3.2);
+    this.sun.target.position.set(0, 0, 0.5);
+    this.lamp.intensity = 0;
+    this.scene.environmentIntensity = 0.7;
+    this.anim.forEach((f) => f(this.openT));
   }
 
   /* ---------------- materials ---------------- */
@@ -336,9 +417,9 @@ export class ConfiguratorScene {
     }
   }
 
-  private buildDoor(wall: (openW: number, openH: number) => void) {
+  private buildDoor(wall: (openW: number, openH: number) => void, W: number, H: number, inPhoto = false) {
     const s = this.s!, d = getDesign(s.design), T = d.leafT, M = this.metal();
-    const W = s.width / 1000, H = s.height / 1000, G = this.doorGroup, R = this.roomGroup;
+    const G = this.doorGroup, R = this.roomGroup;
     const mirror = (o: THREE.Object3D) => (o.scale.x = -1);
 
     if (s.exec === "draaideur" || s.exec === "taatsdeur") {
@@ -380,7 +461,7 @@ export class ConfiguratorScene {
     } else if (s.exec === "schuifdeur") {
       const n = s.leaves, ov = RULES.schuifOverlap, inWall = s.mount === "in";
       wall(W, inWall ? H : H - 0.03);
-      const lw = (n === 1 ? W : W / 2) + (inWall ? 0.02 : ov), z = inWall ? 0 : 0.07 + 0.03 + T / 2;
+      const lw = (n === 1 ? W : W / 2) + (inWall ? 0.02 : ov), z = inWall ? (inPhoto ? -0.07 : 0) : (inPhoto ? 0 : 0.07) + 0.03 + T / 2;
       for (let i = 0; i < n; i++) {
         const toLeft = n === 1 ? s.slide === "links" : i === 0;
         const x0 = n === 1 ? -lw / 2 : i === 0 ? -W / 2 - (inWall ? 0.02 : ov) : 0;
@@ -472,6 +553,14 @@ export class ConfiguratorScene {
     const s = this.s!;
     this.clear();
     this.anim = [];
+    if (this.photo) return this.buildPhoto(this.photo);
+    this.camera.clearViewOffset();
+    this.camera.fov = 40;
+    if (this.host.clientWidth && this.host.clientHeight) this.camera.aspect = this.host.clientWidth / this.host.clientHeight;
+    this.camera.updateProjectionMatrix();
+    this.renderer.setClearColor(0xf2f0ea, 1);
+    this.renderer.clippingPlanes = [];
+    this.catcher.visible = this.catcherIn.visible = false;
     const room = byId(ROOMS, s.room);
     const W = s.width / 1000, H = s.height / 1000;
     const divider = s.exec === "roomdivider";
@@ -514,7 +603,7 @@ export class ConfiguratorScene {
       if (room.wainscot) this.wainscot(openW, half);
     };
     if (divider && room.wainscot) this.wainscot(null, half);
-    this.buildDoor(wall);
+    this.buildDoor(wall, W, H);
     this.window(room, half, wallH, depth);
     this.props(room, half, wallH, reach);
     this.light(room, half, wallH);
