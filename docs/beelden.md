@@ -35,12 +35,12 @@ Niet gebruikt: `Zebrano/IMG_0340.JPG` (onbewerkte versie van `makers-ontwerper`)
 Aangeleverd door de eigenaar in de Claude-sessie van 13-12-2026 ("gebruik deze foto's voor de renders"): vier lege deuropeningen, 864 × 1152 px, gebruikt als achtergrond in de configurator (fotomodus; de 3D-deur wordt in de opening gezet, kalibratie in `PHOTO_ROOMS` in `data/configurator.ts`).
 | Bestand | Ruimte in de configurator | Herkomst |
 |---|---|---|
-| `beton.jpg` | Gietvloer (stuc, gietvloer, tuin) | onbekend — lijkt AI-gegenereerd |
-| `landhuis.jpg` | Landhuis (eiken balken, brede planken) | onbekend — lijkt een echte foto |
-| `herenhuis.jpg` | Herenhuis (visgraat, hoge ramen) | onbekend — lijkt AI-gegenereerd |
-| `keuken.jpg` | Keuken (smalle doorgang, gietvloer) | onbekend — lijkt AI-gegenereerd |
+| `beton.jpg` | Gietvloer (stuc, gietvloer, tuin) | eigen beeld van de eigenaar |
+| `landhuis.jpg` | Landhuis (eiken balken, brede planken) | eigen beeld van de eigenaar |
+| `herenhuis.jpg` | Herenhuis (visgraat, hoge ramen) | eigen beeld van de eigenaar |
+| `keuken.jpg` | Keuken (smalle doorgang, gietvloer) | eigen beeld van de eigenaar |
 
-**Vóór livegang bevestigen:** waar komen ze vandaan en mogen we ze gebruiken? Komen ze van Pinterest, Instagram of een andere website, dan mogen ze niet online (harde regel: alleen eigen of gelicenseerd beeld). Zelf gegenereerde AI-beelden mogen als sfeerbeeld, nooit als echt project. Een vervanger moet een frontale foto zijn van een lege opening; daarna in `PHOTO_ROOMS` de hoeken van de opening en het verdwijnpunt opnieuw opmeten.
+**Herkomst bevestigd (14-12-2026):** de eigenaar heeft ze zelf gemaakt; ze mogen dus gebruikt worden. Ze dienen als sfeerbeeld in de configurator en worden nooit als echt project gepresenteerd. Een vervanger moet een frontale foto zijn van een lege opening; daarna in `PHOTO_ROOMS` de hoeken van de opening en het verdwijnpunt opnieuw opmeten.
 
 ## 1. Sfeerbeelden uit het Lovable-ontwerp (november 2026) — `.jpg`
 

@@ -233,8 +233,8 @@ export const ROOMS: Room[] = [
  * metres; `fov` is the assumed vertical field of view of the photo. Measured
  * by eye on 13-12-2026 — adjust here if a door sits a few pixels off.
  *
- * SOURCE: supplied by the owner on 13-12-2026, origin and licence unknown
- * (some look AI-generated). Confirm before launch — docs/beelden.md.
+ * SOURCE: made by the owner themselves (confirmed 14-12-2026), so they may be
+ * used. Atmosphere images only, never presented as real projects — docs/beelden.md.
  */
 export type PhotoRoomId = "beton" | "landhuis" | "herenhuis" | "keuken";
 export type PhotoRoom = {
