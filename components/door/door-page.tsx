@@ -12,6 +12,8 @@ import type { DoorBlock, DoorPage } from "@/data/producten";
 import { UITVOERINGEN, uitvoeringForPage } from "@/data/uitvoeringen";
 import { serviceSchema } from "@/lib/jsonld";
 import { primaryCta } from "@/lib/navigation";
+import { isModuleOn } from "@/lib/site";
+import { configuratorHref } from "@/data/configurator";
 import { cn } from "@/lib/utils";
 
 /**
@@ -55,6 +57,11 @@ export function DoorPageView({ page }: { page: DoorPage }) {
             of bel {company.telefoon}
           </a>
         </div>
+        {uitvoering && isModuleOn("configurator") && (
+          <Link href={configuratorHref({ exec: uitvoering.slug })} className={cn(button({ variant: "text" }), "mt-4")}>
+            Stel je {uitvoering.label.toLowerCase()} samen in 3D <Arrow diagonal={false} />
+          </Link>
+        )}
       </PageHero>
 
       {/* What it is / why choose it */}

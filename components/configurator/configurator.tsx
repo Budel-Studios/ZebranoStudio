@@ -212,7 +212,7 @@ export function Configurator({ initial }: { initial: Partial<ConfigState> | null
 
   return (
     <section className="px-3 pb-3 pt-[76px] sm:px-4 sm:pt-[84px] lg:h-[100svh]">
-      <h1 className="sr-only">Deurconfigurator</h1>
+      <h1 className="sr-only">Stel je deur samen in 3D</h1>
       <div className="mx-auto grid h-full max-w-[1600px] gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(380px,460px)]">
         {/* 3D view */}
         <div ref={hostRef} className="sticky top-[72px] z-10 h-[46svh] min-h-[300px] overflow-hidden rounded-sm bg-sand sm:top-[80px] lg:relative lg:top-0 lg:h-full">
@@ -420,7 +420,7 @@ function StepBody({ s, set, d, rows, onSent }: { s: ConfigState; set: (p: Partia
       const pre = s.exec === "roomdivider" ? [[2400, 2600], [3600, 2700], [4800, 2800]] : s.exec === "taatsdeur" ? [[1000, 2400], [1200, 2700], [1400, 3000]] : [[830, 2315], [930, 2400], [1000, 2600]];
       return (
         <>
-          {head("Maatvoering", "Hoe groot wordt hij?", "Geef de maat van de deur zelf. We meten later altijd na op locatie.")}
+          {head("Maatvoering", "Hoe groot wordt hij?", "Geef de maat van de deur zelf. De definitieve maat stemmen we later samen af.")}
           <Range k="width" label={wl} lim={L.w} s={s} set={set} />
           <Range k="height" label="Hoogte" lim={L.h} s={s} set={set} />
           <Group title="Veelgekozen">
@@ -512,7 +512,7 @@ function StepBody({ s, set, d, rows, onSent }: { s: ConfigState; set: (p: Partia
     case "overzicht":
       return (
         <>
-          {head("Overzicht", `Jouw ${d.name}`, "Klopt alles? Vraag een voorstel aan. We nemen contact op om je deur verder uit te werken en de maat op te nemen.")}
+          {head("Overzicht", `Jouw ${d.name}`, "Klopt alles? Vraag een voorstel aan. We nemen contact met je op om je deur samen verder uit te werken.")}
           <dl className="mb-6 border-t">
             {rows.map(([k, v]) => (
               <div key={k} className="grid grid-cols-[minmax(0,10em)_minmax(0,1fr)] gap-3 border-b py-2.5 text-[0.9375rem]">

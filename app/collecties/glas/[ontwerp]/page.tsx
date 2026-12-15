@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { inConfigurator } from "@/data/configurator";
+import { isModuleOn } from "@/lib/site";
 import { UitvoeringPicker } from "@/components/uitvoering/uitvoering-picker";
 import { Arrow } from "@/components/ui/arrow";
 import { button } from "@/components/ui/button";
@@ -110,6 +112,7 @@ export default async function GlassDoorPage({ params }: { params: Promise<{ ontw
                 subject={door.name}
                 contactQuery={`ontwerp=${door.slug}`}
                 initial={door.uitvoering}
+                configurator={isModuleOn("configurator") && inConfigurator(door.slug) ? door.slug : undefined}
                 note={`Op de foto als ${door.type.toLowerCase()}. ${door.name} kan in alle vier.`}
                 compact
               />

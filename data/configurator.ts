@@ -424,3 +424,11 @@ export function decodeState(v: string | null | undefined): Partial<ConfigState> 
   });
   return out as Partial<ConfigState>;
 }
+
+/** Link that opens the configurator with these choices filled in (e.g. from a door or design page). */
+export function configuratorHref(p: Partial<ConfigState> = {}): string {
+  // An uitvoering without a size starts at that uitvoering's default size.
+  const def = p.exec && p.width === undefined ? { width: RULES[p.exec].def[0], height: RULES[p.exec].def[1] } : {};
+  return `/configurator?c=${encodeState(normalize({ ...def, ...p }))}`;
+}
+export const inConfigurator = (designId: string) => DESIGNS.some((d) => d.id === designId);

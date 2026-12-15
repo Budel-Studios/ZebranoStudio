@@ -6,6 +6,7 @@ import { Suspense, useState } from "react";
 import { UitvoeringIcon } from "@/components/uitvoering-icon";
 import { Arrow } from "@/components/ui/arrow";
 import { button } from "@/components/ui/button";
+import { configuratorHref } from "@/data/configurator";
 import { getUitvoering, isUitvoering, UITVOERINGEN, type UitvoeringSlug } from "@/data/uitvoeringen";
 import { cn } from "@/lib/utils";
 
@@ -18,6 +19,8 @@ type Props = {
   initial?: UitvoeringSlug;
   /** Extra line under the tiles, e.g. "Op de foto als taatsdeur." */
   note?: string;
+  /** Design id in the configurator (data/configurator.ts): adds "Bekijk … in 3D". */
+  configurator?: string;
   /** Narrow column (design page): tiles without the movement line. */
   compact?: boolean;
   className?: string;
@@ -43,7 +46,7 @@ function PickerFromUrl(props: Props) {
   return <PickerView key={initial ?? "geen"} {...props} initial={initial} />;
 }
 
-function PickerView({ subject, contactQuery, initial, note, compact = false, className }: Props) {
+function PickerView({ subject, contactQuery, initial, note, configurator, compact = false, className }: Props) {
   const [selected, setSelected] = useState<UitvoeringSlug | undefined>(initial);
   const u = getUitvoering(selected);
   const href = `/contact?${contactQuery}${u ? `&uitvoering=${u.slug}` : ""}`;
@@ -93,6 +96,11 @@ function PickerView({ subject, contactQuery, initial, note, compact = false, cla
           Vraag een voorstel voor {subject}
           {u ? ` als ${u.label.toLowerCase()}` : ""} <Arrow />
         </Link>
+        {configurator && (
+          <Link href={configuratorHref({ design: configurator, exec: u?.slug })} className={cn(button({ variant: "text" }))}>
+            Bekijk {subject}{u ? ` als ${u.label.toLowerCase()}` : ""} in 3D
+          </Link>
+        )}
         {u && (
           <Link href={u.href} className={cn(button({ variant: "text" }))}>
             Meer over {u.plural.toLowerCase()}
