@@ -4,7 +4,7 @@ import type { UitvoeringSlug } from "@/data/uitvoeringen";
 /**
  * Door configurator (/configurator) — every choice, rule and room in one place.
  *
- * The slim designs 02, 03, 05 and 10 to 13 (December 2026) are Robbert's own:
+ * The slim designs 02, 03, 05 and 10 to 14 (December 2026) are Robbert's own:
  * their proportions come from the technical drawings (42 mm stiles, 54 mm
  * leaf, hidden steel). Structural calculation and real sizes are still open.
  *
@@ -155,6 +155,27 @@ function slatRegions(w: number, h: number): Region[] {
   return out;
 }
 
+/** Mik: 20 mm stiles; a 110 mm strip on the handle side with a ribbed panel, a recessed grip of 290 mm and glass above it. */
+function mikRegions(w: number, h: number): Region[] {
+  const st = 0.02, strip = 0.11, low = 0.03, top = 0.05, ribbed = 0.825, grip = 0.25;
+  const m = w - 2 * st - strip, x = m + st, y1 = low + ribbed, y2 = y1 + st + grip, rib = strip / 10, groove = 0.004;
+  const ribs = Array.from({ length: 10 }, (_, i): Region => ({ k: "wood", x: x + i * rib + groove / 2, y: low, w: rib - groove, h: ribbed, t: 0.042 }));
+  return [
+    { k: "wood", x: 0, y: 0, w: st, h },
+    { k: "wood", x: w - st, y: 0, w: st, h },
+    { k: "wood", x: st, y: 0, w: w - 2 * st, h: low, rail: true },
+    { k: "wood", x: st, y: h - top, w: w - 2 * st, h: top, rail: true },
+    { k: "wood", x: m, y: low, w: st, h: h - low - top },
+    { k: "wood", x, y: low, w: strip, h: ribbed, t: 0.03 },
+    ...ribs,
+    { k: "wood", x, y: y1, w: strip, h: st, rail: true },
+    { k: "wood", x, y: y1 + st, w: strip, h: grip, t: 0.022 },
+    { k: "wood", x, y: y2, w: strip, h: st, rail: true },
+    { k: "glass", x: st, y: low, w: m - st, h: h - low - top },
+    { k: "glass", x, y: y2 + st, w: strip, h: h - top - y2 - st },
+  ];
+}
+
 /** Three panels of 600 mm with 220 mm in between. */
 export const SLIM_DIVIDER = { gap: 0.22, minPanel: 0.35 };
 
@@ -283,6 +304,21 @@ export const DESIGNS: Design[] = [
     prijs: null,
     execs: ["roomdivider"],
     slim: { glass: [], size: { ...SLIM_SIZE, roomdivider: [1800, 2600] }, glassY: 0.024, grip: [1.06, 0.36], frame: 0.03, screen: true, species: ["eik"] },
+  },
+  {
+    // From the drawing the owner supplied (23-12-2026), as a single door: 20 mm stiles only work with steel and bonded glass.
+    id: "massief-14",
+    name: "Mik",
+    status: "Ontwerp 14, massief walnoot",
+    text: "Schuifdeur met ribbelglas, heel slanke stijlen en een smalle strook met een ingelaten greepvlak.",
+    hasWood: true,
+    hasGlass: true,
+    leafT: 0.054,
+    handles: ["greepvlak"],
+    regions: (w, h) => mikRegions(w, h),
+    prijs: null,
+    execs: ["schuifdeur"],
+    slim: { glass: ["ribbel", "satijn", "rook", "helder"], size: { ...SLIM_SIZE, schuifdeur: [950, 2500] }, glassY: 0.027, grip: [1, 0.25], frame: 0.03, species: ["noten"] },
   },
   {
     id: "lijn",
@@ -429,9 +465,10 @@ export const GLASS: Array<Option<GlassId> & { c: string; o: number; r: number; b
   { id: "mix", name: "Gemengd glas", sub: "Ribbel, blokjes en helder", c: "#e4ebe7", o: 0.5, r: 0.25, bump: "glas", prijs: null },
 ];
 
-export type HandleId = "houtgreep" | "greeplijst" | "knop" | "ingefreesd" | "komgreep";
+export type HandleId = "houtgreep" | "greepvlak" | "greeplijst" | "knop" | "ingefreesd" | "komgreep";
 export const HANDLES: Array<Option<HandleId> & { exec: UitvoeringSlug[] }> = [
   { id: "houtgreep", name: "Houten greep", sub: "Massief, in het hout van de deur", exec: ["draaideur", "taatsdeur", "schuifdeur", "roomdivider"] },
+  { id: "greepvlak", name: "Ingelaten greepvlak", sub: "Verdiept in het hout, aan beide kanten", exec: ["schuifdeur"] },
   { id: "greeplijst", name: "Greeplijst", sub: "Lange verticale greep", exec: ["draaideur", "taatsdeur", "schuifdeur", "roomdivider"] },
   { id: "knop", name: "Ronde knop", sub: "Klein en rustig", exec: ["draaideur", "taatsdeur", "roomdivider"] },
   { id: "ingefreesd", name: "Ingefreesde greep", sub: "Geen zichtbaar beslag", exec: ["draaideur", "taatsdeur", "schuifdeur", "roomdivider"] },
@@ -525,7 +562,7 @@ export const PRICING: { enabled: boolean; currency: "EUR"; calc: (s: ConfigState
 
 export const OPEN_QUESTIONS = [
   "Helder, Blokjesglas, Ribbelglas en Ronde staven: de constructie wordt nog nagerekend en de maten meten we in.",
-  "Lucas, Vlakken en Latten: ook hier worden constructie en maten nog bevestigd.",
+  "Lucas, Vlakken, Latten en Mik: ook hier worden constructie en maten nog bevestigd.",
   "Lijn en Venster zijn voorbeeldontwerpen.",
   "Minimale en maximale maten per uitvoering (nu voorbeeldwaarden).",
   "Assortiment houtsoorten, afwerkingen, glassoorten, grepen en kleuren.",
