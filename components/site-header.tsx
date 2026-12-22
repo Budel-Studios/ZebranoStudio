@@ -9,7 +9,7 @@ import { Wordmark } from "@/components/logo";
 import { Arrow } from "@/components/ui/arrow";
 import { button } from "@/components/ui/button";
 import { company } from "@/data/company";
-import { headerCta, primaryCta, samenwerkenLink, visibleNav, type NavGroup } from "@/lib/navigation";
+import { adminLink, headerCta, primaryCta, samenwerkenLink, visibleNav, type NavGroup } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 
 const NAV = visibleNav();
@@ -108,7 +108,7 @@ export function SiteHeader() {
                     onFocus={() => setOpenId(group.id)}
                     onClick={() => setOpenId(openId === group.id ? null : group.id)}
                     aria-expanded={openId === group.id}
-                    className="flex items-center px-4 text-sm"
+                    className="flex items-center px-3 text-sm xl:px-4"
                   >
                     <span className="link-line" data-active={openId === group.id}>
                       {group.label}
@@ -116,13 +116,15 @@ export function SiteHeader() {
                   </button>
                 </li>
               ))}
-              <li className="flex" onMouseEnter={() => setOpenId(null)}>
-                <Link href={samenwerkenLink.href} className="flex items-center px-4 text-sm">
-                  <span className="link-line" data-active={pathname === samenwerkenLink.href}>
-                    {samenwerkenLink.label}
-                  </span>
-                </Link>
-              </li>
+              {[samenwerkenLink, ...(adminLink ? [adminLink] : [])].map((link) => (
+                <li key={link.href} className="flex" onMouseEnter={() => setOpenId(null)}>
+                  <Link href={link.href} className="flex items-center px-3 text-sm xl:px-4">
+                    <span className="link-line" data-active={pathname === link.href}>
+                      {link.label}
+                    </span>
+                  </Link>
+                </li>
+              ))}
             </ul>
           </nav>
 
@@ -272,11 +274,13 @@ function MobileMenu({ onNavigate }: { onNavigate: () => void }) {
             </li>
           );
         })}
-        <li className="border-b">
-          <Link href={samenwerkenLink.href} onClick={onNavigate} className="block py-5 font-display text-3xl font-light">
-            {samenwerkenLink.label}
-          </Link>
-        </li>
+        {[samenwerkenLink, ...(adminLink ? [adminLink] : [])].map((link) => (
+          <li key={link.href} className="border-b">
+            <Link href={link.href} onClick={onNavigate} className="block py-5 font-display text-3xl font-light">
+              {link.label}
+            </Link>
+          </li>
+        ))}
       </ul>
       <div className="mt-8 flex flex-col gap-3">
         <Link href={headerCta.href} onClick={onNavigate} className={button({ size: "lg" })}>

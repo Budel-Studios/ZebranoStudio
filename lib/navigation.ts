@@ -96,6 +96,9 @@ export function visibleNav(): NavGroup[] {
 /** Link next to the groups: the partner programme ("Trade" on the original site, "Zakelijk" in Lovable). */
 export const samenwerkenLink = { label: "Samenwerken", href: "/architecten" };
 
+/** Drawing tool for our own use (lib/site.ts → MODULES.admin); null when the module is off. */
+export const adminLink = isModuleOn("admin") ? { label: "Admin", href: "/admin" } : null;
+
 /** Primary call to action in the menu bar and on every page. */
 export const primaryCta = { label: "Vraag een voorstel", href: "/contact" };
 

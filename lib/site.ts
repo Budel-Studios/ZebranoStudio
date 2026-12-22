@@ -26,6 +26,8 @@ export const MODULES = {
   downloads: false,
   /** "Materialenbibliotheek" (/materialenbibliotheek) — rebuilt from the old site with a starter set (data/materialenbibliotheek.ts). */
   materialenbibliotheek: true,
+  /** "Admin" (/admin) — drawing tool for our own use. In the menu without a password at the owner's request (23-12-2026); a login follows. Never show customer data or prices here until then. */
+  admin: true,
 } as const;
 
 export type ModuleKey = keyof typeof MODULES;
