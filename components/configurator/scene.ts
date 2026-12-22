@@ -398,6 +398,7 @@ export class ConfiguratorScene {
   private handle(g: THREE.Group, w: number, h: number, T: number) {
     const s = this.s!, d = getDesign(s.design), M = this.metal();
     const hy = Math.min(1.05, h * 0.45), hx = w - (d.hasWood ? 0.075 : 0.065);
+    if (s.handle === "greepvlak") return; // part of the leaf itself, see regions()
     if (s.handle === "houtgreep") {
       // Solid wood grip on the 42 mm stile, with a finger groove towards the glass.
       const [gy, len] = d.slim?.grip ?? [hy, 0.36], L = Math.min(len, h * 0.35), cy = Math.min(gy, h * 0.5);

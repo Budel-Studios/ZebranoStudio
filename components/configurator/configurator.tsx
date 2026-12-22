@@ -372,7 +372,7 @@ function StepBody({ s, set, d, rows, onSent }: { s: ConfigState; set: (p: Partia
       const r = panelRange(s);
       return (
         <>
-          {head("Uitvoering", d.execs ? "Vast in de ruimte" : "Hoe gaat hij open?", d.execs ? `${d.name} is getekend als roomdivider.` : "Elk ontwerp maken we als draaideur, taatsdeur, schuifdeur of roomdivider.")}
+          {head("Uitvoering", d.execs?.[0] === "roomdivider" ? "Vast in de ruimte" : "Hoe gaat hij open?", d.execs ? `${d.name} is getekend als ${nameOf(EXECS, d.execs[0]).toLowerCase()}.` : "Elk ontwerp maken we als draaideur, taatsdeur, schuifdeur of roomdivider.")}
           <Group title="Uitvoering">
             <div className="grid grid-cols-2 gap-2">
               {execsFor(d).map((x) => (
