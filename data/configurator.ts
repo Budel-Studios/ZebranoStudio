@@ -4,7 +4,7 @@ import type { UitvoeringSlug } from "@/data/uitvoeringen";
 /**
  * Door configurator (/configurator) — every choice, rule and room in one place.
  *
- * The slim designs 02, 03, 05 and 10 (December 2026) are Robbert's own:
+ * The slim designs 02, 03, 05 and 10 to 13 (December 2026) are Robbert's own:
  * their proportions come from the technical drawings (42 mm stiles, 54 mm
  * leaf, hidden steel). Structural calculation and real sizes are still open.
  *
@@ -31,8 +31,12 @@ export type Region = {
   h: number;
   /** Wood: grain runs along a horizontal rail. */
   rail?: boolean;
-  /** Glass: always this type, whatever glass is chosen for the design. */
+  /** Glass: always this type, whatever glass is chosen for the design (with `slim.mixed`: only while "mix" is chosen). */
   glass?: GlassId;
+  /** Glass: the ribs run horizontally. */
+  across?: boolean;
+  /** Thickness in metres when it differs from the leaf (glazing bars, a rail set back between slats). */
+  t?: number;
 };
 
 export type Design = {
@@ -49,7 +53,9 @@ export type Design = {
   /** One leaf; the slim designs differ slightly per uitvoering. */
   regions: (w: number, h: number, exec?: UitvoeringSlug) => Region[];
   prijs: Prijs;
-  /** Slim solid-walnut construction: fixed wood, own frame, walnut rail cover, free-standing panels. */
+  /** Only offered in these uitvoeringen; leave out for all four. */
+  execs?: UitvoeringSlug[];
+  /** Slim solid-wood construction: fixed wood, own frame, wooden rail cover, free-standing panels. */
   slim?: {
     /** Glass types this design is offered in; the first is the drawn one. */
     glass: GlassId[];
@@ -65,6 +71,10 @@ export type Design = {
     flatGrip?: boolean;
     /** Visible width of the door frame, in metres; a wider one is stepped. */
     frame: number;
+    /** Panes of different glass; the middle one of a row of divider panels is mirrored. */
+    mixed?: boolean;
+    /** The room divider is one continuous screen instead of separate panels. */
+    screen?: boolean;
     /** Solid species this design is offered in; the first is the default. */
     species: SpeciesId[];
   };
@@ -85,6 +95,66 @@ const SLIM_SIZE: Record<UitvoeringSlug, [number, number]> = {
   schuifdeur: [885, 2290],
   roomdivider: [2240, 2600],
 };
+
+/** Lucas: three by four panes, bars of 22 mm on both sides of one sheet of glass. */
+function gridBars(w: number, h: number, rail: number): Region[] {
+  const b = 0.022, t = 0.048, iw = w - 2 * STILE, ih = h - 2 * rail;
+  const xs = [1, 2].map((i) => STILE + (iw * i) / 3), out: Region[] = [];
+  for (const x of xs) out.push({ k: "wood", x: x - b / 2, y: rail, w: b, h: ih, t });
+  const cut = [STILE, xs[0] - b / 2, xs[0] + b / 2, xs[1] - b / 2, xs[1] + b / 2, w - STILE];
+  for (const i of [1, 2, 3])
+    for (const j of [0, 2, 4]) out.push({ k: "wood", x: cut[j], y: rail + (ih * i) / 4 - b / 2, w: cut[j + 1] - cut[j], h: b, rail: true, t });
+  return out;
+}
+
+/** Vlakken: panes as fractions of the glazed area (left, right, bottom, top), with 32 mm bars in between. */
+const PANES: Array<[number, number, number, number, GlassId, boolean?]> = [
+  [0, 0.62, 0.8, 1, "ribbel"], [0.62, 1, 0.88, 1, "helder"], [0.62, 1, 0.56, 0.88, "ribbel"],
+  [0, 0.34, 0.4, 0.8, "ribbel"], [0.34, 0.62, 0.56, 0.8, "blokjes"], [0.34, 1, 0.4, 0.56, "ribbel", true],
+  [0, 0.66, 0.14, 0.4, "ribbel", true], [0.66, 1, 0, 0.4, "ribbel"], [0, 0.66, 0, 0.14, "helder"],
+];
+/** Bars: direction, position, from, to. */
+const BARS: Array<["v" | "h", number, number, number]> = [
+  ["v", 0.62, 0.56, 1], ["h", 0.8, 0, 0.62], ["h", 0.88, 0.62, 1], ["h", 0.56, 0.34, 1],
+  ["v", 0.34, 0.4, 0.8], ["h", 0.4, 0, 1], ["v", 0.66, 0, 0.4], ["h", 0.14, 0, 0.66],
+];
+function paneRegions(w: number, h: number, rail: number): Region[] {
+  const m = 0.016, X = (q: number) => STILE + (w - 2 * STILE) * q, Y = (q: number) => rail + (h - 2 * rail) * q;
+  // Edges against another bar stop half a bar short; edges against the frame do not.
+  const lo = (f: (q: number) => number, q: number) => f(q) + (q === 0 ? 0 : m), hi = (f: (q: number) => number, q: number) => f(q) - (q === 1 ? 0 : m);
+  return [
+    ...PANES.map(([l, r, b, t, glass, across]): Region => ({
+      k: "glass", x: lo(X, l), y: lo(Y, b), w: hi(X, r) - lo(X, l), h: hi(Y, t) - lo(Y, b), glass, across,
+    })),
+    ...BARS.map(([dir, p, a, b]): Region =>
+      dir === "v"
+        ? { k: "wood", x: X(p) - m, y: lo(Y, a), w: 2 * m, h: hi(Y, b) - lo(Y, a) }
+        : { k: "wood", x: lo(X, a), y: Y(p) - m, w: hi(X, b) - lo(X, a), h: 2 * m, rail: true }),
+  ];
+}
+
+/** Latten: slats of 30 mm with a narrow groove, about 31 mm apart, between a plinth and a top rail. */
+function slatRegions(w: number, h: number): Region[] {
+  const post = 0.036, slat = 0.03, plinth = 0.062, top = 0.042, groove = 0.004, deep = 0.044, railY = Math.min(1.06, h * 0.41);
+  const iw = w - 2 * post, n = Math.max(3, Math.round((iw - 0.031) / 0.061)), gap = (iw - n * slat) / (n + 1);
+  const grooved = (x: number, y: number, sw: number, sh: number): Region[] => [
+    { k: "wood", x, y, w: (sw - groove) / 2, h: sh },
+    { k: "wood", x: x + (sw - groove) / 2, y, w: groove, h: sh, t: deep },
+    { k: "wood", x: x + (sw + groove) / 2, y, w: (sw - groove) / 2, h: sh },
+  ];
+  const out: Region[] = [
+    ...grooved(0, 0, post, h), ...grooved(w - post, 0, post, h),
+    { k: "wood", x: post, y: 0, w: iw, h: plinth, rail: true },
+    { k: "wood", x: post, y: h - top, w: iw, h: top, rail: true },
+  ];
+  for (let i = 0; i <= n; i++) {
+    const x = post + i * (slat + gap);
+    out.push({ k: "wood", x, y: railY, w: gap, h: 0.028, rail: true, t: 0.028 });
+    if (i < n) out.push(...grooved(x + gap, plinth, slat, h - plinth - top));
+  }
+  return out;
+}
+
 /** Three panels of 600 mm with 220 mm in between. */
 export const SLIM_DIVIDER = { gap: 0.22, minPanel: 0.35 };
 
@@ -167,6 +237,52 @@ export const DESIGNS: Design[] = [
     },
     prijs: null,
     slim: { glass: ["ribbel", "satijn", "helder", "grijs", "brons"], size: SLIM_SIZE, sidePanel: true, glassY: 0.0375, grip: [1.05, 0.7], frame: 0.03, species: ["noten"] },
+  },
+  {
+    id: "massief-11",
+    name: "Lucas",
+    status: "Ontwerp 11, massief wengé",
+    text: "Het raster van twaalf vakken van Lucas, nu in massief wengé met rookglas.",
+    hasWood: true,
+    hasGlass: true,
+    leafT: 0.054,
+    handles: ["houtgreep"],
+    regions: (w, h, exec) => {
+      const rail = slimRail(exec);
+      return [...slimFrame(w, h, rail), { k: "glass", x: STILE, y: rail, w: w - 2 * STILE, h: h - 2 * rail }, ...gridBars(w, h, rail)];
+    },
+    prijs: null,
+    slim: { glass: ["rook", "grijs", "brons", "helder"], size: SLIM_SIZE, glassY: 0.027, grip: [1.06, 0.36], frame: 0.03, species: ["wenge"] },
+  },
+  {
+    id: "massief-12",
+    name: "Vlakken",
+    status: "Ontwerp 12, massief eiken",
+    text: "Negen ongelijke vakken met ribbelglas, blokjesglas en helder glas, in massief eiken.",
+    hasWood: true,
+    hasGlass: true,
+    leafT: 0.054,
+    handles: ["houtgreep"],
+    regions: (w, h, exec) => {
+      const rail = slimRail(exec);
+      return [...slimFrame(w, h, rail), ...paneRegions(w, h, rail)];
+    },
+    prijs: null,
+    slim: { glass: ["mix", "ribbel", "satijn", "helder"], size: SLIM_SIZE, glassY: 0.024, grip: [1.06, 0.36], frame: 0.03, mixed: true, species: ["eik"] },
+  },
+  {
+    id: "massief-13",
+    name: "Latten",
+    status: "Ontwerp 13, massief eiken",
+    text: "Een verfijnde roomdivider van slanke eiken latten met een smalle groef, zonder glas.",
+    hasWood: true,
+    hasGlass: false,
+    leafT: 0.054,
+    handles: ["houtgreep"],
+    regions: (w, h) => slatRegions(w, h),
+    prijs: null,
+    execs: ["roomdivider"],
+    slim: { glass: [], size: { ...SLIM_SIZE, roomdivider: [1800, 2600] }, glassY: 0.024, grip: [1.06, 0.36], frame: 0.03, screen: true, species: ["eik"] },
   },
   {
     id: "lijn",
@@ -256,12 +372,14 @@ export const RULES: Record<UitvoeringSlug, Limit> & {
   schuifOverlap: 0.05,
 };
 
-export type SpeciesId = "eik" | "noten" | "zebrano" | "essen";
+export type SpeciesId = "eik" | "noten" | "zebrano" | "essen" | "wenge";
 export const SPECIES: Array<Option<SpeciesId> & { rgb: [number, number, number]; stripe: boolean }> = [
-  { id: "eik", name: "Eiken", rgb: [176, 134, 86], stripe: false, prijs: null },
+  { id: "eik", name: "Eiken", rgb: [166, 136, 101], stripe: false, prijs: null },
   { id: "noten", name: "Amerikaans noten", rgb: [82, 64, 45], stripe: false, prijs: null },
   { id: "zebrano", name: "Zebrano", rgb: [205, 170, 112], stripe: true, prijs: null },
   { id: "essen", name: "Essen", rgb: [214, 194, 158], stripe: false, prijs: null },
+  // Only for the solid designs that name it, see speciesFor().
+  { id: "wenge", name: "Wengé", rgb: [52, 43, 32], stripe: false, prijs: null },
 ];
 
 export type FinishId = "naturel" | "wit" | "gerookt" | "zwart";
@@ -299,7 +417,7 @@ export const RELIEFS: Option<ReliefId>[] = [
   { id: "diagonaal", name: "Diagonaal", sub: "Schuine groeven, 45°" },
 ];
 
-export type GlassId = "helder" | "blokjes" | "satijn" | "ribbel" | "grijs" | "brons";
+export type GlassId = "helder" | "blokjes" | "satijn" | "ribbel" | "grijs" | "brons" | "rook" | "mix";
 export const GLASS: Array<Option<GlassId> & { c: string; o: number; r: number; bump?: "glas" | "blokjes" }> = [
   { id: "helder", name: "Helder", c: "#dfe8e4", o: 0.14, r: 0.04, prijs: null },
   { id: "satijn", name: "Satijnglas", c: "#eeeeea", o: 0.74, r: 0.85, prijs: null },
@@ -307,6 +425,8 @@ export const GLASS: Array<Option<GlassId> & { c: string; o: number; r: number; b
   { id: "blokjes", name: "Blokjesglas", c: "#e4ebe7", o: 0.46, r: 0.2, bump: "blokjes", prijs: null },
   { id: "grijs", name: "Grijs getint", c: "#50555a", o: 0.5, r: 0.06, prijs: null },
   { id: "brons", name: "Brons getint", c: "#7d5d40", o: 0.5, r: 0.06, prijs: null },
+  { id: "rook", name: "Rookglas", c: "#38332f", o: 0.56, r: 0.05, prijs: null },
+  { id: "mix", name: "Gemengd glas", sub: "Ribbel, blokjes en helder", c: "#e4ebe7", o: 0.5, r: 0.25, bump: "glas", prijs: null },
 ];
 
 export type HandleId = "houtgreep" | "greeplijst" | "knop" | "ingefreesd" | "komgreep";
@@ -405,6 +525,7 @@ export const PRICING: { enabled: boolean; currency: "EUR"; calc: (s: ConfigState
 
 export const OPEN_QUESTIONS = [
   "Helder, Blokjesglas, Ribbelglas en Ronde staven: de constructie wordt nog nagerekend en de maten meten we in.",
+  "Lucas, Vlakken en Latten: ook hier worden constructie en maten nog bevestigd.",
   "Lijn en Venster zijn voorbeeldontwerpen.",
   "Minimale en maximale maten per uitvoering (nu voorbeeldwaarden).",
   "Assortiment houtsoorten, afwerkingen, glassoorten, grepen en kleuren.",
@@ -477,11 +598,17 @@ export const defaultSize = (design: string, exec: UitvoeringSlug): [number, numb
 export function designDefaults(id: string): Partial<ConfigState> {
   const { slim } = getDesign(id);
   if (!slim) return { species: "eik", glass: "helder", side: "geen" };
-  return { species: slim.species[0], glass: slim.glass[0], side: slim.sidePanel ? "vast" : "geen" };
+  return { species: slim.species[0], glass: slim.glass[0] ?? "helder", side: slim.sidePanel ? "vast" : "geen" };
 }
 
 export const glassFor = (d: Design) =>
-  d.slim ? d.slim.glass.map((id) => byId(GLASS, id)) : GLASS.filter((g) => g.id !== "blokjes");
+  d.slim ? d.slim.glass.map((id) => byId(GLASS, id)) : GLASS.filter((g) => !["blokjes", "rook", "mix"].includes(g.id));
+
+/** Species a visitor can choose for a design. */
+export const speciesFor = (d: Design) =>
+  d.slim ? d.slim.species.map((id) => byId(SPECIES, id)) : SPECIES.filter((x) => x.id !== "wenge");
+
+export const execsFor = (d: Design) => (d.execs ? EXECS.filter((e) => d.execs!.includes(e.id)) : EXECS);
 
 export function framesFor(s: ConfigState) {
   if (!getDesign(s.design).slim) return FRAMES.filter((f) => f.id !== "geen");
@@ -496,6 +623,7 @@ export const canHaveSidePanel = (s: ConfigState) =>
 export function panelRange(s: ConfigState): [number, number] {
   const [min, max] = RULES.roomdividerPanelen;
   if (s.exec !== "roomdivider" || !getDesign(s.design).slim) return [min, max];
+  if (getDesign(s.design).slim!.screen) return [1, 1];
   const { gap, minPanel } = SLIM_DIVIDER;
   return [min, Math.max(min, Math.min(max, Math.floor((s.width / 1000 + gap) / (minPanel + gap))))];
 }
@@ -519,6 +647,12 @@ export function normalize(input: Partial<ConfigState>): ConfigState {
   const pick = <T extends { id: string }>(list: readonly T[], v: string, fb: string) => (list.some((o) => o.id === v) ? v : fb);
   s.design = pick(DESIGNS, s.design, DESIGNS[0].id);
   s.exec = pick(EXECS, s.exec, "draaideur") as UitvoeringSlug;
+  const allowed = execsFor(getDesign(s.design));
+  if (!allowed.some((e) => e.id === s.exec)) {
+    // The size belonged to another uitvoering: start at the drawn one.
+    s.exec = allowed[0].id;
+    [s.width, s.height] = defaultSize(s.design, s.exec);
+  }
   s.room = pick([...PHOTO_ROOMS, ...ROOMS], s.room, PHOTO_ROOMS[0].id) as ConfigState["room"];
   s.species = pick(SPECIES, s.species, "eik") as SpeciesId;
   s.finish = pick(FINISHES, s.finish, "naturel") as FinishId;
@@ -535,7 +669,7 @@ export function normalize(input: Partial<ConfigState>): ConfigState {
     Object.assign(s, { pattern: "recht", grain: "v", relief: "geen", mount: "op", dDoor: "geen" });
   }
   const gl = glassFor(getDesign(s.design));
-  if (!gl.some((g) => g.id === s.glass)) s.glass = gl[0].id;
+  if (!gl.some((g) => g.id === s.glass)) s.glass = gl[0]?.id ?? "helder";
   const fr = framesFor(s);
   if (!fr.some((f) => f.id === s.frame)) s.frame = fr[0].id;
   s.side = canHaveSidePanel(s) && s.side === "vast" ? "vast" : "geen";
@@ -560,7 +694,8 @@ export function summaryRows(s: ConfigState): Array<[string, string]> {
   const d = getDesign(s.design);
   const r: Array<[string, string]> = [["Ontwerp", d.name], ["Uitvoering", nameOf(EXECS, s.exec)]];
   if (s.exec === "roomdivider") {
-    r.push(["Opstelling", `${s.panels} panelen${s.dDoor !== "geen" ? `, taatsdeur ${s.dPos}` : ", alleen vast"}`]);
+    if (d.slim?.screen) r.push(["Opstelling", "Eén doorlopend scherm"]);
+    else r.push(["Opstelling", `${s.panels} panelen${s.dDoor !== "geen" ? `, taatsdeur ${s.dPos}` : ", alleen vast"}`]);
   } else {
     let o = s.leaves === 2 ? "Dubbel" : "Enkel";
     if (s.exec === "draaideur" && s.leaves === 1) o += `, scharnieren ${s.hinge}`;

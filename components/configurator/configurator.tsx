@@ -7,9 +7,9 @@ import { submitAanvraag } from "@/app/contact/actions";
 import { Arrow } from "@/components/ui/arrow";
 import { button } from "@/components/ui/button";
 import {
-  byId, canHaveSidePanel, configCode, defaultSize, designDefaults, DESIGNS, EXECS, encodeState, FINISHES, framesFor, getDesign, getPhotoRoom, GLASS,
+  canHaveSidePanel, configCode, defaultSize, designDefaults, DESIGNS, EXECS, execsFor, encodeState, FINISHES, framesFor, getDesign, getPhotoRoom, GLASS,
   glassFor, GRAINS, handlesFor, limits, panelRange, METALS, nameOf,
-  normalize, OPEN_QUESTIONS, PATTERNS, PHOTO_ROOMS, RELIEFS, ROOMS, RULES, SHEENS, showsMetal, SPECIES, summaryRows, visibleSteps, woodName,
+  normalize, OPEN_QUESTIONS, PATTERNS, PHOTO_ROOMS, RELIEFS, ROOMS, RULES, SHEENS, showsMetal, speciesFor, summaryRows, visibleSteps, woodName,
   type ConfigState, type Design, type Option,
 } from "@/data/configurator";
 import { woodBase, woodCanvas, type WoodOpts } from "@/components/configurator/textures";
@@ -130,6 +130,8 @@ export function Configurator({ initial }: { initial: Partial<ConfigState> | null
       if (p.design && p.design !== prev.design) {
         // Between two sample designs the visitor's own wood and glass stay as they are.
         if (d.slim || getDesign(p.design).slim) Object.assign(next, designDefaults(p.design));
+        // One continuous screen has a single panel; other dividers start at the drawn three.
+        if (d.slim?.screen) next.panels = 3;
         // Follow the new design's own size, unless the visitor already set one.
         const f = prev.leaves === 2 ? 2 : 1, [w, h] = defaultSize(prev.design, prev.exec), [nw, nh] = defaultSize(p.design, prev.exec);
         if (prev.width === w * f && prev.height === h) Object.assign(next, { width: nw * f, height: nh });
@@ -212,7 +214,7 @@ export function Configurator({ initial }: { initial: Partial<ConfigState> | null
 
   const rows = summaryRows(s);
   const sumParts = [
-    nameOf(EXECS, s.exec) + (s.exec === "roomdivider" ? `, ${s.panels} panelen` : s.leaves === 2 ? ", dubbel" : ""),
+    nameOf(EXECS, s.exec) + (s.exec === "roomdivider" ? (d.slim?.screen ? "" : `, ${s.panels} panelen`) : s.leaves === 2 ? ", dubbel" : ""),
     `${s.width} × ${s.height} mm`,
     ...(d.hasWood ? [`${woodName(s)}, ${nameOf(FINISHES, s.finish).toLowerCase()}`] : []),
     ...(d.hasGlass ? [nameOf(GLASS, s.glass).toLowerCase() + (d.hasWood && !/glas$/i.test(nameOf(GLASS, s.glass)) ? " glas" : "")] : []),
@@ -370,14 +372,14 @@ function StepBody({ s, set, d, rows, onSent }: { s: ConfigState; set: (p: Partia
       const r = panelRange(s);
       return (
         <>
-          {head("Uitvoering", "Hoe gaat hij open?", "Elk ontwerp maken we als draaideur, taatsdeur, schuifdeur of roomdivider.")}
+          {head("Uitvoering", d.execs ? "Vast in de ruimte" : "Hoe gaat hij open?", d.execs ? `${d.name} is getekend als roomdivider.` : "Elk ontwerp maken we als draaideur, taatsdeur, schuifdeur of roomdivider.")}
           <Group title="Uitvoering">
             <div className="grid grid-cols-2 gap-2">
-              {EXECS.map((x) => (
+              {execsFor(d).map((x) => (
                 <button key={x.id} type="button" aria-pressed={s.exec === x.id} onClick={() => set({ exec: x.id })} className={optCls(s.exec === x.id)}>
                   <svg viewBox="0 0 44 58" fill="none" stroke="currentColor" strokeWidth={1.25} className="mb-1 h-14 w-11" aria-hidden>{ICONS[x.id]}</svg>
                   <b className="text-[0.9375rem] font-medium">{x.name}</b>
-                  <small className="text-[0.8125rem] leading-snug text-muted-foreground">{x.sub}</small>
+                  <small className="text-[0.8125rem] leading-snug text-muted-foreground">{d.slim && x.id === "roomdivider" ? "Vast van vloer tot plafond" : x.sub}</small>
                 </button>
               ))}
             </div>
@@ -412,14 +414,14 @@ function StepBody({ s, set, d, rows, onSent }: { s: ConfigState; set: (p: Partia
           )}
           {s.exec === "roomdivider" && (
             <>
-              <Group title="Aantal panelen" aside={`${r[0]} tot ${r[1]}`}>
+              {!d.slim?.screen && <Group title="Aantal panelen" aside={`${r[0]} tot ${r[1]}`}>
                 <div className="flex w-max items-center rounded-sm border bg-card">
                   <button type="button" className="size-12 text-xl" aria-label="Eén paneel minder" onClick={() => set({ panels: s.panels - 1 })}>−</button>
                   <output className="min-w-14 text-center tabular-nums">{s.panels}</output>
                   <button type="button" className="size-12 text-xl" aria-label="Eén paneel meer" onClick={() => set({ panels: s.panels + 1 })}>+</button>
                 </div>
-              </Group>
-              {d.slim ? <Group title="Opstelling" note="Losse, vaste panelen tussen vloer en plafond, met 220 mm ruimte ertussen." /> : <Group title="Deurdeel"><Options k="dDoor" s={s} set={set} list={[{ id: "geen", name: "Alleen vaste panelen" }, { id: "taats", name: "Met een taatsdeur" }]} /></Group>}
+              </Group>}
+              {d.slim ? <Group title="Opstelling" note={d.slim.screen ? "Eén doorlopend scherm, vast tussen vloer en plafond." : "Losse, vaste panelen tussen vloer en plafond, met 220 mm ruimte ertussen."} /> : <Group title="Deurdeel"><Options k="dDoor" s={s} set={set} list={[{ id: "geen", name: "Alleen vaste panelen" }, { id: "taats", name: "Met een taatsdeur" }]} /></Group>}
               {s.dDoor !== "geen" && (
                 <Group title="Plek van de deur"><Options k="dPos" s={s} set={set} cols={3} list={[{ id: "links", name: "Links" }, { id: "midden", name: "Midden" }, { id: "rechts", name: "Rechts" }]} /></Group>
               )}
@@ -477,7 +479,7 @@ function StepBody({ s, set, d, rows, onSent }: { s: ConfigState; set: (p: Partia
         return (
           <>
             {head("Materiaal", "Massief hout", `${d.name} maken we van ${woodName(s).toLowerCase()}, zonder fineer. Je kiest de kleur en de glans.`)}
-            {d.slim.species.length > 1 && <Group title="Houtsoort">{sw("species", d.slim.species.map((id) => byId(SPECIES, id)))}</Group>}
+            {d.slim.species.length > 1 && <Group title="Houtsoort">{sw("species", speciesFor(d))}</Group>}
             <Group title="Kleur en afwerking">{sw("finish", FINISHES)}</Group>
             <Group title="Glans"><Options k="sheen" s={s} set={set} list={SHEENS} /></Group>
             <p className="text-[0.8125rem] text-muted-foreground">Stalen en kleuren op het scherm zijn indicatief. Het echte hout zie je bij de afspraak.</p>
@@ -487,7 +489,7 @@ function StepBody({ s, set, d, rows, onSent }: { s: ConfigState; set: (p: Partia
       return (
         <>
           {head("Materiaal", "Hout en afwerking", "Houtsoort, kleur, patroon en reliëf kies je los van elkaar.")}
-          <Group title="Houtsoort">{sw("species", SPECIES)}</Group>
+          <Group title="Houtsoort">{sw("species", speciesFor(d))}</Group>
           <Group title="Kleur en afwerking">{sw("finish", FINISHES)}</Group>
           <Group title="Glans"><Options k="sheen" s={s} set={set} list={SHEENS} /></Group>
           <Group title="Patroon">{sw("pattern", PATTERNS)}</Group>
@@ -504,7 +506,7 @@ function StepBody({ s, set, d, rows, onSent }: { s: ConfigState; set: (p: Partia
     case "glas":
       return (
         <>
-          {head("Glas", "Welk glas?", d.hasWood ? d.id === "walnoot-02" ? "Je kiest het glas van het grote middenvlak. De stroken onder en boven zijn altijd helder." : `Het glas in ${d.name} maken we in een van deze glassoorten.` : `Het glasvlak van ${d.name} maken we in een van deze glassoorten.`)}
+          {head("Glas", "Welk glas?", d.hasWood ? d.id === "walnoot-02" ? "Je kiest het glas van het grote middenvlak. De stroken onder en boven zijn altijd helder." : d.slim?.mixed ? "Getekend met ribbelglas (staand en liggend), blokjesglas en helder glas door elkaar. Liever één soort in alle vakken? Dat kan ook." : `Het glas in ${d.name} maken we in een van deze glassoorten.` : `Het glasvlak van ${d.name} maken we in een van deze glassoorten.`)}
           <Group title="Glassoort">
             <div className="grid grid-cols-2 gap-2">
               {glassFor(d).map((g) => (

@@ -308,10 +308,10 @@ export class ConfiguratorScene {
     return this.mat(`metal${m.id}`, () => new THREE.MeshStandardMaterial({ color: m.c, metalness: m.m, roughness: m.r }));
   }
 
-  private glass(id: GlassId = this.s!.glass) {
-    const g = byId(GLASS, id);
-    return this.mat(`glass${g.id}`, () => {
-      const bump = g.bump ? this.texture(`relief${g.bump}`, () => reliefCanvas(g.bump!, "v"), 1, false) : null;
+  private glass(id: GlassId = this.s!.glass, across = false) {
+    const g = byId(GLASS, id), dir = across ? "h" : "v";
+    return this.mat(`glass${g.id}${dir}`, () => {
+      const bump = g.bump ? this.texture(`relief${g.bump}${dir}`, () => reliefCanvas(g.bump!, dir), 1, false) : null;
       return new THREE.MeshPhysicalMaterial({
         color: g.c, transparent: true, opacity: g.o, roughness: g.r, metalness: 0, ior: 1.5, clearcoat: 0.4,
         depthWrite: false, bumpMap: bump, bumpScale: bump ? 2 : 0, envMapIntensity: 1.4,
@@ -374,12 +374,13 @@ export class ConfiguratorScene {
     const d = getDesign(this.s!.design), T = d.leafT, g = new THREE.Group();
     for (const r of d.regions(w, h, this.s!.exec)) {
       const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
-      if (r.k === "wood") g.add(this.box(r.w, r.h, T, this.wood(r.rail), cx, cy, 0, [cx - w / 2 + (opts.uo ?? 0), cy - h / 2]));
+      if (r.k === "wood") g.add(this.box(r.w, r.h, r.t ?? T, this.wood(r.rail), cx, cy, 0, [cx - w / 2 + (opts.uo ?? 0), cy - h / 2]));
       else if (r.k === "metal") g.add(this.box(r.w, r.h, T, this.metal(), cx, cy, 0, null));
       else if (r.k === "inlay") g.add(this.box(r.w, r.h, T + 0.002, this.metal(), cx, cy, 0, null));
       else if (r.k === "rod") g.add(this.cyl(r.w / 2, r.w / 2, r.h, this.wood(), cx, cy, T / 2 - 0.003 - r.w / 2, 24));
       else {
-        const m = this.box(r.w, r.h, 0.01, this.glass(r.glass), cx, cy, d.slim ? T / 2 - d.slim.glassY : 0, [0, 0]);
+        const own = !d.slim?.mixed || this.s!.glass === "mix";
+        const m = this.box(r.w, r.h, 0.01, this.glass(own ? r.glass : undefined, own && r.across), cx, cy, d.slim ? T / 2 - d.slim.glassY : 0, [0, 0]);
         m.castShadow = false;
         m.renderOrder = 2;
         g.add(m);
@@ -530,17 +531,21 @@ export class ConfiguratorScene {
         const reach = n === 1 ? W : W / 2;
         const minX = n === 1 && s.slide === "rechts" ? -W / 2 - ov : -W / 2 - ov - reach;
         const maxX = n === 1 && s.slide === "links" ? W / 2 + ov : W / 2 + ov + reach;
-        // Slim designs: the rail runs behind a walnut cover of 93 × 88 mm.
+        // Slim designs: the rail runs behind a wooden cover of 93 × 88 mm.
         if (d.slim) R.add(this.box(maxX - minX + 0.048, 0.093, 0.088, this.wood(true), (minX + maxX) / 2, H + 0.0325, z + T / 2 + 0.024 - 0.044));
         else R.add(this.box(maxX - minX + 0.04, 0.045, 0.03, M, (minX + maxX) / 2, H + 0.045, z, null));
       }
     } else if (d.slim) {
       // Free-standing panels between floor and ceiling, no visible profiles.
       // In a photo the divider is fitted to the opening, so the gaps shrink along.
-      const n = s.panels, gap = SLIM_DIVIDER.gap * (inPhoto ? W / (s.width / 1000) : 1), pw = (W - (n - 1) * gap) / n;
+      const n = d.slim.screen ? 1 : s.panels, gap = SLIM_DIVIDER.gap * (inPhoto ? W / (s.width / 1000) : 1), pw = (W - (n - 1) * gap) / n;
       for (let i = 0; i < n; i++) {
         const leaf = this.leaf(pw, H, { handle: false, uo: i * 0.37 });
         leaf.position.x = -W / 2 + i * (pw + gap);
+        if (d.slim.mixed && i % 2) {
+          mirror(leaf);
+          leaf.position.x += pw;
+        }
         G.add(leaf);
       }
     } else {
