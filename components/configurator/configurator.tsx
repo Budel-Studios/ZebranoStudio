@@ -7,8 +7,9 @@ import { submitAanvraag } from "@/app/contact/actions";
 import { Arrow } from "@/components/ui/arrow";
 import { button } from "@/components/ui/button";
 import {
-  configCode, DESIGNS, EXECS, encodeState, FINISHES, FRAMES, getDesign, getPhotoRoom, GLASS, GRAINS, handlesFor, limits, METALS, nameOf,
-  normalize, OPEN_QUESTIONS, PATTERNS, PHOTO_ROOMS, RELIEFS, ROOMS, RULES, SHEENS, SPECIES, summaryRows, visibleSteps,
+  byId, canHaveSidePanel, configCode, defaultSize, designDefaults, DESIGNS, EXECS, encodeState, FINISHES, framesFor, getDesign, getPhotoRoom, GLASS,
+  glassFor, GRAINS, handlesFor, limits, panelRange, METALS, nameOf,
+  normalize, OPEN_QUESTIONS, PATTERNS, PHOTO_ROOMS, RELIEFS, ROOMS, RULES, SHEENS, showsMetal, SPECIES, summaryRows, visibleSteps, woodName,
   type ConfigState, type Design, type Option,
 } from "@/data/configurator";
 import { woodBase, woodCanvas, type WoodOpts } from "@/components/configurator/textures";
@@ -74,12 +75,12 @@ function Options<K extends keyof ConfigState>({
 }
 
 function DesignDrawing({ d, s }: { d: Design; s: ConfigState }) {
-  const w = 0.9, h = 2.3, c = woodBase(s.species, s.finish);
+  const w = 0.9, h = 2.3, c = woodBase(d.slim && !d.slim.species.includes(s.species) ? d.slim.species[0] : s.species, s.finish);
   return (
     <svg viewBox={`-0.05 -0.05 ${w + 0.1} ${h + 0.1}`} className="h-[150px] w-[76px]" aria-hidden>
       {d.regions(w, h).map((r, i) => (
         <rect key={i} x={r.x} y={h - r.y - r.h} width={r.w} height={r.h}
-          fill={r.k === "wood" ? `rgb(${c.join(",")})` : r.k === "glass" ? "#cfdcd8" : "var(--color-foreground)"} fillOpacity={r.k === "glass" ? 0.75 : 1} />
+          fill={r.k === "wood" || r.k === "rod" ? `rgb(${c.join(",")})` : r.k === "glass" ? "#cfdcd8" : "var(--color-foreground)"} fillOpacity={r.k === "glass" ? 0.75 : 1} />
       ))}
       <rect x={0} y={0} width={w} height={h} fill="none" stroke="var(--color-foreground)" strokeWidth={0.008} />
     </svg>
@@ -126,11 +127,19 @@ export function Configurator({ initial }: { initial: Partial<ConfigState> | null
     if (p.exec && p.exec !== s.exec) setOpen(false);
     setS((prev) => {
       const next = { ...prev, ...p };
+      if (p.design && p.design !== prev.design) {
+        // Between two sample designs the visitor's own wood and glass stay as they are.
+        if (d.slim || getDesign(p.design).slim) Object.assign(next, designDefaults(p.design));
+        // Follow the new design's own size, unless the visitor already set one.
+        const f = prev.leaves === 2 ? 2 : 1, [w, h] = defaultSize(prev.design, prev.exec), [nw, nh] = defaultSize(p.design, prev.exec);
+        if (prev.width === w * f && prev.height === h) Object.assign(next, { width: nw * f, height: nh });
+      }
       if (p.exec && p.exec !== prev.exec) {
-        const r = RULES[p.exec];
+        const [w, h] = defaultSize(next.design, p.exec);
         next.leaves = p.exec === "roomdivider" ? 1 : prev.leaves;
-        next.width = r.def[0] * (next.leaves === 2 ? 2 : 1);
-        next.height = r.def[1];
+        next.width = w * (next.leaves === 2 ? 2 : 1);
+        next.height = h;
+        if (p.exec !== "roomdivider") next.side = designDefaults(next.design).side ?? "geen";
       }
       if (p.leaves && p.leaves !== prev.leaves) next.width = Math.round(p.leaves === 2 ? prev.width * 2 : prev.width / 2);
       return normalize(next);
@@ -205,9 +214,9 @@ export function Configurator({ initial }: { initial: Partial<ConfigState> | null
   const sumParts = [
     nameOf(EXECS, s.exec) + (s.exec === "roomdivider" ? `, ${s.panels} panelen` : s.leaves === 2 ? ", dubbel" : ""),
     `${s.width} × ${s.height} mm`,
-    ...(d.hasWood ? [`${nameOf(SPECIES, s.species)}, ${nameOf(FINISHES, s.finish).toLowerCase()}`] : []),
-    ...(d.hasGlass ? [nameOf(GLASS, s.glass).toLowerCase() + (d.hasWood ? " glas" : "")] : []),
-    `${nameOf(METALS, s.metal).toLowerCase()} beslag`,
+    ...(d.hasWood ? [`${woodName(s)}, ${nameOf(FINISHES, s.finish).toLowerCase()}`] : []),
+    ...(d.hasGlass ? [nameOf(GLASS, s.glass).toLowerCase() + (d.hasWood && !/glas$/i.test(nameOf(GLASS, s.glass)) ? " glas" : "")] : []),
+    ...(d.slim ? [] : [`${nameOf(METALS, s.metal).toLowerCase()} beslag`]),
   ];
 
   return (
@@ -358,7 +367,7 @@ function StepBody({ s, set, d, rows, onSent }: { s: ConfigState; set: (p: Partia
         </>
       );
     case "uitvoering": {
-      const r = RULES.roomdividerPanelen;
+      const r = panelRange(s);
       return (
         <>
           {head("Uitvoering", "Hoe gaat hij open?", "Elk ontwerp maken we als draaideur, taatsdeur, schuifdeur of roomdivider.")}
@@ -386,14 +395,19 @@ function StepBody({ s, set, d, rows, onSent }: { s: ConfigState; set: (p: Partia
               <Options k="pivot" s={s} set={set} list={[{ id: "links", name: "Aan de linkerkant" }, { id: "rechts", name: "Aan de rechterkant" }]} />
             </Group>
           )}
+          {canHaveSidePanel(s) && (
+            <Group title="Vast paneel naast de deur" note="Even breed als de deur, met dezelfde staven.">
+              <Options k="side" s={s} set={set} list={[{ id: "vast", name: "Met vast paneel" }, { id: "geen", name: "Alleen de deur" }]} />
+            </Group>
+          )}
           {s.exec === "schuifdeur" && (
             <>
               {s.leaves === 1 && (
                 <Group title="Schuifrichting"><Options k="slide" s={s} set={set} list={[{ id: "links", name: "Opent naar links" }, { id: "rechts", name: "Opent naar rechts" }]} /></Group>
               )}
-              <Group title="Montage">
+              {d.slim ? <Group title="Montage" note="Voor de wand, met de rail verborgen in een houten koof." /> : <Group title="Montage">
                 <Options k="mount" s={s} set={set} list={[{ id: "op", name: "Voor de wand", sub: "Zichtbare rail" }, { id: "in", name: "In de wand", sub: "Verdwijnt in een sparing" }]} />
-              </Group>
+              </Group>}
             </>
           )}
           {s.exec === "roomdivider" && (
@@ -405,7 +419,7 @@ function StepBody({ s, set, d, rows, onSent }: { s: ConfigState; set: (p: Partia
                   <button type="button" className="size-12 text-xl" aria-label="Eén paneel meer" onClick={() => set({ panels: s.panels + 1 })}>+</button>
                 </div>
               </Group>
-              <Group title="Deurdeel"><Options k="dDoor" s={s} set={set} list={[{ id: "geen", name: "Alleen vaste panelen" }, { id: "taats", name: "Met een taatsdeur" }]} /></Group>
+              {d.slim ? <Group title="Opstelling" note="Losse, vaste panelen tussen vloer en plafond, met 220 mm ruimte ertussen." /> : <Group title="Deurdeel"><Options k="dDoor" s={s} set={set} list={[{ id: "geen", name: "Alleen vaste panelen" }, { id: "taats", name: "Met een taatsdeur" }]} /></Group>}
               {s.dDoor !== "geen" && (
                 <Group title="Plek van de deur"><Options k="dPos" s={s} set={set} cols={3} list={[{ id: "links", name: "Links" }, { id: "midden", name: "Midden" }, { id: "rechts", name: "Rechts" }]} /></Group>
               )}
@@ -417,7 +431,7 @@ function StepBody({ s, set, d, rows, onSent }: { s: ConfigState; set: (p: Partia
     case "maten": {
       const L = limits(s), r = RULES[s.exec], f = s.leaves === 2 && s.exec !== "roomdivider" ? 2 : 1;
       const wl = s.exec === "roomdivider" ? "Totale breedte" : s.exec === "schuifdeur" ? "Breedte doorgang" : s.leaves === 2 ? "Breedte (beide deuren)" : "Breedte deur";
-      const pre = s.exec === "roomdivider" ? [[2400, 2600], [3600, 2700], [4800, 2800]] : s.exec === "taatsdeur" ? [[1000, 2400], [1200, 2700], [1400, 3000]] : [[830, 2315], [930, 2400], [1000, 2600]];
+      const pre = s.exec === "roomdivider" ? [[2400, 2600], [3600, 2700], [4800, 2800]] : s.exec === "taatsdeur" ? [[1000, 2400], [1200, 2700], [1400, 3000]] : [[830, 2315], [930, d.slim ? 2315 : 2400], [1000, 2600]];
       return (
         <>
           {head("Maatvoering", "Hoe groot wordt hij?", "Geef de maat van de deur zelf. De definitieve maat stemmen we later samen af.")}
@@ -459,6 +473,16 @@ function StepBody({ s, set, d, rows, onSent }: { s: ConfigState; set: (p: Partia
           ))}
         </div>
       );
+      if (d.slim)
+        return (
+          <>
+            {head("Materiaal", "Massief hout", `${d.name} maken we van ${woodName(s).toLowerCase()}, zonder fineer. Je kiest de kleur en de glans.`)}
+            {d.slim.species.length > 1 && <Group title="Houtsoort">{sw("species", d.slim.species.map((id) => byId(SPECIES, id)))}</Group>}
+            <Group title="Kleur en afwerking">{sw("finish", FINISHES)}</Group>
+            <Group title="Glans"><Options k="sheen" s={s} set={set} list={SHEENS} /></Group>
+            <p className="text-[0.8125rem] text-muted-foreground">Stalen en kleuren op het scherm zijn indicatief. Het echte hout zie je bij de afspraak.</p>
+          </>
+        );
       const parket = s.pattern === "parket";
       return (
         <>
@@ -480,13 +504,13 @@ function StepBody({ s, set, d, rows, onSent }: { s: ConfigState; set: (p: Partia
     case "glas":
       return (
         <>
-          {head("Glas", "Welk glas?", d.hasWood ? `Het lichtvlak in ${d.name} maken we in een van deze glassoorten.` : `Het glasvlak van ${d.name} maken we in een van deze glassoorten.`)}
+          {head("Glas", "Welk glas?", d.hasWood ? d.id === "walnoot-02" ? "Je kiest het glas van het grote middenvlak. De stroken onder en boven zijn altijd helder." : `Het glas in ${d.name} maken we in een van deze glassoorten.` : `Het glasvlak van ${d.name} maken we in een van deze glassoorten.`)}
           <Group title="Glassoort">
             <div className="grid grid-cols-2 gap-2">
-              {GLASS.map((g) => (
+              {glassFor(d).map((g) => (
                 <button key={g.id} type="button" aria-pressed={s.glass === g.id} onClick={() => set({ glass: g.id })} className={cn(optCls(s.glass === g.id), "flex-row items-center gap-3")}>
                   <span className="size-6 shrink-0 rounded-full border"
-                    style={{ background: g.c, opacity: 0.35 + g.o * 0.65, backgroundImage: g.bump ? "repeating-linear-gradient(90deg,transparent 0 3px,rgba(0,0,0,.18) 3px 4px)" : undefined }} />
+                    style={{ background: g.c, opacity: 0.35 + g.o * 0.65, backgroundImage: g.bump === "blokjes" ? "linear-gradient(rgba(0,0,0,.22) 1px,transparent 1px),linear-gradient(90deg,rgba(0,0,0,.22) 1px,transparent 1px)" : g.bump ? "repeating-linear-gradient(90deg,transparent 0 3px,rgba(0,0,0,.18) 3px 4px)" : undefined, backgroundSize: g.bump === "blokjes" ? "6px 6px" : undefined }} />
                   <b className="text-[0.9375rem] font-medium">{g.name}</b>
                 </button>
               ))}
@@ -497,16 +521,16 @@ function StepBody({ s, set, d, rows, onSent }: { s: ConfigState; set: (p: Partia
     case "beslag":
       return (
         <>
-          {head("Details", "Beslag en afwerking", "De greep en de kleur van het beslag maken de deur af.")}
-          <Group title="Greep"><Options k="handle" s={s} set={set} list={handlesFor(s)} /></Group>
-          {d.hasWood ? <Group title="Beslagkleur">{metalOpts}</Group> : <Group title="Beslagkleur" note={`Volgt de profielkleur: ${nameOf(METALS, s.metal)}.`} />}
+          {head("Details", "Beslag en afwerking", d.slim ? "Het staal en het beslag zitten zoveel mogelijk verborgen in het hout." : "De greep en de kleur van het beslag maken de deur af.")}
+          {!(d.slim && s.exec === "roomdivider") && <Group title="Greep"><Options k="handle" s={s} set={set} list={handlesFor(s)} /></Group>}
+          {!showsMetal(s) ? null : d.hasWood ? <Group title={d.slim ? "Kleur van de scharnieren" : "Beslagkleur"}>{metalOpts}</Group> : <Group title="Beslagkleur" note={`Volgt de profielkleur: ${nameOf(METALS, s.metal)}.`} />}
           {(s.exec === "draaideur" || s.exec === "taatsdeur") && (
-            <Group title="Kozijn of omlijsting"><Options k="frame" s={s} set={set} cols={1} list={FRAMES} /></Group>
+            <Group title="Kozijn of omlijsting"><Options k="frame" s={s} set={set} cols={1} list={framesFor(s)} /></Group>
           )}
           {s.exec === "schuifdeur" && (
-            <Group title="Rail" note={s.mount === "op" ? "Een slanke rail boven de opening, in de beslagkleur." : "De deur loopt in een sparing in de wand; de rail zit verborgen."} />
+            <Group title="Rail" note={d.slim ? "De rail zit uit het zicht in een houten koof." : s.mount === "op" ? "Een slanke rail boven de opening, in de beslagkleur." : "De deur loopt in een sparing in de wand; de rail zit verborgen."} />
           )}
-          {s.exec === "roomdivider" && <Group title="Profielen" note="Vloer- en plafondprofiel en de stijlen tussen de panelen in de beslagkleur." />}
+          {s.exec === "roomdivider" && <Group title="Profielen" note={d.slim ? "Geen zichtbare profielen: de panelen staan met stelpennen vast in vloer en plafond." : "Vloer- en plafondprofiel en de stijlen tussen de panelen in de beslagkleur."} />}
         </>
       );
     case "overzicht":

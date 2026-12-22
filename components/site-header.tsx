@@ -9,7 +9,7 @@ import { Wordmark } from "@/components/logo";
 import { Arrow } from "@/components/ui/arrow";
 import { button } from "@/components/ui/button";
 import { company } from "@/data/company";
-import { primaryCta, samenwerkenLink, visibleNav, type NavGroup } from "@/lib/navigation";
+import { headerCta, primaryCta, samenwerkenLink, visibleNav, type NavGroup } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
 
 const NAV = visibleNav();
@@ -17,7 +17,7 @@ const NAV = visibleNav();
 /**
  * Menu bar from the Lovable design: a floating, hairline-framed bar — the
  * groups (Deuren · Collecties · Zebrano) and "Samenwerken" left, the wordmark in
- * the middle, phone and "Vraag een voorstel" right. Hovering a group opens a
+ * the middle, phone and "Configureer" right. Hovering a group opens a
  * mega panel (intro + CTA · numbered links · preview image); on small screens
  * the menu becomes a full-screen accordion.
  */
@@ -147,8 +147,8 @@ export function SiteHeader() {
               <span className="link-line hidden xl:inline">{company.telefoon}</span>
             </a>
             <div className="hidden items-center p-1.5 sm:flex">
-              <Link href={primaryCta.href} className={cn(button({ size: "sm" }), "h-full rounded-[2px]")}>
-                {primaryCta.label}
+              <Link href={headerCta.href} className={cn(button({ size: "sm" }), "h-full rounded-[2px]")}>
+                {headerCta.label}
                 <Arrow />
               </Link>
             </div>
@@ -279,9 +279,14 @@ function MobileMenu({ onNavigate }: { onNavigate: () => void }) {
         </li>
       </ul>
       <div className="mt-8 flex flex-col gap-3">
-        <Link href={primaryCta.href} onClick={onNavigate} className={button({ size: "lg" })}>
-          {primaryCta.label} <Arrow />
+        <Link href={headerCta.href} onClick={onNavigate} className={button({ size: "lg" })}>
+          {headerCta.label} <Arrow />
         </Link>
+        {headerCta !== primaryCta && (
+          <Link href={primaryCta.href} onClick={onNavigate} className={button({ variant: "outline", size: "lg" })}>
+            {primaryCta.label}
+          </Link>
+        )}
         <a href={`tel:${company.telefoonHref}`} className={button({ variant: "outline", size: "lg" })}>
           <Phone strokeWidth={1.25} className="size-4" aria-hidden /> {company.telefoon}
         </a>

@@ -7,7 +7,7 @@ Geldt voor alle publieke teksten: pagina's, data-bestanden, formulieren en e-mai
 - Warm, verfijnd en persoonlijk — premium zonder afstand. Korte zinnen, beeldend waar het past ("Echte handen. Echt zaagsel.").
 - Geen schreeuwerige verkooptaal of lege superlatieven ("de beste", "de goedkoopste", "gratis").
 - Merknaam: **Zebrano Studio** (kort: "Zebrano"). Het hout heet "zebrano" (kleine letter).
-- Primaire actie overal: **Vraag een voorstel** → `/contact`.
+- Primaire actie overal: **Vraag een voorstel** → `/contact`. Uitzondering: de knop in de menubalk heet **Configureer** → `/configurator` (Robbert, 22-12-2026).
 
 ## Woorden
 - taatsdeur (niet "pivot door"), schuifdeur, draaideur, **wandvlakke deur** (ook: onzichtbare/verborgen deur), roomdivider of scheidingswand, boiserie, fineer, beslag.

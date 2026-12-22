@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import {
-  byId, getDesign, getPhotoRoom, GLASS, METALS, ROOMS, RULES, SHEENS, type ConfigState, type PhotoRoom, type Room,
+  byId, getDesign, getPhotoRoom, GLASS, METALS, ROOMS, RULES, SHEENS, SLIM_DIVIDER, type ConfigState, type GlassId, type PhotoRoom, type Room,
 } from "@/data/configurator";
 import {
   mottled, parquetCanvas, planksCanvas, reliefCanvas, tilesCanvas, woodCanvas, type RGB,
@@ -105,7 +105,7 @@ export class ConfiguratorScene {
     this.photo = getPhotoRoom(s.room);
     this.build();
     // Re-frame only when the size of the scene changed, so a material change keeps the view.
-    if (!prev || prev.width !== s.width || prev.height !== s.height || prev.exec !== s.exec || prev.leaves !== s.leaves || prev.mount !== s.mount) this.frame();
+    if (!prev || prev.width !== s.width || prev.height !== s.height || prev.exec !== s.exec || prev.leaves !== s.leaves || prev.mount !== s.mount || prev.side !== s.side) this.frame();
     this.dirty = true;
   }
 
@@ -144,7 +144,7 @@ export class ConfiguratorScene {
 
   private frame() {
     if (!this.s) return;
-    const W = this.s.width / 1000, H = this.s.height / 1000;
+    const W = (this.s.width / 1000) * (this.s.side === "vast" ? 2 : 1), H = this.s.height / 1000;
     const fitW = this.s.exec === "schuifdeur" ? W * 2 : W;
     const tan = Math.tan((this.camera.fov * Math.PI) / 360);
     const a = this.camera.aspect;
@@ -242,7 +242,7 @@ export class ConfiguratorScene {
     this.catcher.visible = this.catcherIn.visible = true;
     this.catcherIn.scale.x = Wo;
     // The door adapts to the opening in the photo (the configured size stays in the request).
-    const fw = s.frame === "wandvlak" ? 0.004 : 0.04;
+    const fw = this.frameWidth();
     const [W, H] =
       s.exec === "draaideur" || s.exec === "taatsdeur" ? [Wo - 2 * fw, Ho - fw]
       : s.exec === "schuifdeur" ? [Wo, s.mount === "in" ? Ho : Ho + 0.06]
@@ -287,9 +287,9 @@ export class ConfiguratorScene {
     return this.mats.get(key) as T;
   }
 
-  private wood() {
+  private wood(rail = false) {
     const s = this.s!;
-    const o = { species: s.species, finish: s.finish, pattern: s.pattern, grain: s.grain };
+    const o = { species: s.species, finish: s.finish, pattern: s.pattern, grain: rail ? ("h" as const) : s.grain };
     const k = JSON.stringify(o);
     return this.mat(`wood${k}${s.relief}${s.sheen}`, () => {
       const bump = s.relief !== "geen" ? this.texture(`relief${s.relief}${s.grain}`, () => reliefCanvas(s.relief, s.grain), 1, false) : null;
@@ -308,10 +308,10 @@ export class ConfiguratorScene {
     return this.mat(`metal${m.id}`, () => new THREE.MeshStandardMaterial({ color: m.c, metalness: m.m, roughness: m.r }));
   }
 
-  private glass() {
-    const g = byId(GLASS, this.s!.glass);
+  private glass(id: GlassId = this.s!.glass) {
+    const g = byId(GLASS, id);
     return this.mat(`glass${g.id}`, () => {
-      const bump = g.bump ? this.texture("reliefglas", () => reliefCanvas("glas", "v"), 1, false) : null;
+      const bump = g.bump ? this.texture(`relief${g.bump}`, () => reliefCanvas(g.bump!, "v"), 1, false) : null;
       return new THREE.MeshPhysicalMaterial({
         color: g.c, transparent: true, opacity: g.o, roughness: g.r, metalness: 0, ior: 1.5, clearcoat: 0.4,
         depthWrite: false, bumpMap: bump, bumpScale: bump ? 2 : 0, envMapIntensity: 1.4,
@@ -372,17 +372,18 @@ export class ConfiguratorScene {
   /** One leaf: x 0..w, y 0..h, centred on z = 0, handle on the right. */
   private leaf(w: number, h: number, opts: { uo?: number; handle?: boolean } = {}) {
     const d = getDesign(this.s!.design), T = d.leafT, g = new THREE.Group();
-    for (const r of d.regions(w, h)) {
+    for (const r of d.regions(w, h, this.s!.exec)) {
       const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
-      if (r.k === "wood") g.add(this.box(r.w, r.h, T, this.wood(), cx, cy, 0, [cx - w / 2 + (opts.uo ?? 0), cy - h / 2]));
+      if (r.k === "wood") g.add(this.box(r.w, r.h, T, this.wood(r.rail), cx, cy, 0, [cx - w / 2 + (opts.uo ?? 0), cy - h / 2]));
       else if (r.k === "metal") g.add(this.box(r.w, r.h, T, this.metal(), cx, cy, 0, null));
       else if (r.k === "inlay") g.add(this.box(r.w, r.h, T + 0.002, this.metal(), cx, cy, 0, null));
+      else if (r.k === "rod") g.add(this.cyl(r.w / 2, r.w / 2, r.h, this.wood(), cx, cy, T / 2 - 0.003 - r.w / 2, 24));
       else {
-        const m = this.box(r.w, r.h, 0.01, this.glass(), cx, cy, 0, [0, 0]);
+        const m = this.box(r.w, r.h, 0.01, this.glass(r.glass), cx, cy, d.slim ? T / 2 - d.slim.glassY : 0, [0, 0]);
         m.castShadow = false;
         m.renderOrder = 2;
         g.add(m);
-        if (d.hasWood) {
+        if (d.hasWood && !d.slim) {
           const b = 0.012;
           for (const [x, y, bw, bh] of [[r.x, r.y, r.w, b], [r.x, r.y + r.h - b, r.w, b], [r.x, r.y, b, r.h], [r.x + r.w - b, r.y, b, r.h]])
             g.add(this.box(bw, bh, 0.02, this.metal(), x + bw / 2, y + bh / 2, 0, null));
@@ -396,7 +397,31 @@ export class ConfiguratorScene {
   private handle(g: THREE.Group, w: number, h: number, T: number) {
     const s = this.s!, d = getDesign(s.design), M = this.metal();
     const hy = Math.min(1.05, h * 0.45), hx = w - (d.hasWood ? 0.075 : 0.065);
-    if (s.handle === "greeplijst") {
+    if (s.handle === "houtgreep") {
+      // Solid wood grip on the 42 mm stile, with a finger groove towards the glass.
+      const [gy, len] = d.slim?.grip ?? [hy, 0.36], L = Math.min(len, h * 0.35), cy = Math.min(gy, h * 0.5);
+      if (d.slim?.flatGrip) {
+        const x0 = w - 0.078, r = 0.026, sh = new THREE.Shape();
+        sh.moveTo(x0 + r, cy - L / 2);
+        sh.absarc(w - 0.013 - r, cy - L / 2 + r, r, -Math.PI / 2, 0, false);
+        sh.absarc(w - 0.013 - r, cy + L / 2 - r, r, 0, Math.PI / 2, false);
+        sh.absarc(x0 + r, cy + L / 2 - r, r, Math.PI / 2, Math.PI, false);
+        sh.absarc(x0 + r, cy - L / 2 + r, r, Math.PI, Math.PI * 1.5, false);
+        const geo = this.track(new THREE.ExtrudeGeometry(sh, { depth: 0.016, bevelThickness: 0.002, bevelSize: 0.002, bevelOffset: -0.002, bevelSegments: 2, curveSegments: 12 }));
+        for (const z of [T / 2 + 0.016, -T / 2 - 0.032]) {
+          const tab = new THREE.Mesh(geo, this.wood());
+          tab.position.z = z;
+          tab.castShadow = tab.receiveShadow = true;
+          g.add(tab);
+        }
+        for (const side of [1, -1]) g.add(this.box(0.022, L - 0.052, 0.016, this.wood(), w - 0.028, cy, side * (T / 2 + 0.007)));
+        return;
+      }
+      for (const side of [1, -1]) {
+        g.add(this.box(0.034, L, 0.02, this.wood(), w - 0.034, cy, side * (T / 2 + 0.03)));
+        g.add(this.box(0.021, L, 0.02, this.wood(), w - 0.0275, cy, side * (T / 2 + 0.01)));
+      }
+    } else if (s.handle === "greeplijst") {
       const L = Math.min(0.7, h * 0.3), cy = hy + L * 0.2;
       for (const side of [1, -1]) {
         g.add(this.box(0.018, L, 0.018, M, hx, cy, side * (T / 2 + 0.034), null));
@@ -417,25 +442,47 @@ export class ConfiguratorScene {
     }
   }
 
+  /** Visible frame around the opening; nearly nothing for a flush or frameless door. */
+  private frameWidth() {
+    const s = this.s!;
+    if (s.frame === "wandvlak" || s.frame === "geen") return 0.004;
+    return getDesign(s.design).slim?.frame ?? 0.04;
+  }
+
   private buildDoor(wall: (openW: number, openH: number) => void, W: number, H: number, inPhoto = false) {
     const s = this.s!, d = getDesign(s.design), T = d.leafT, M = this.metal();
     const G = this.doorGroup, R = this.roomGroup;
     const mirror = (o: THREE.Object3D) => (o.scale.x = -1);
 
     if (s.exec === "draaideur" || s.exec === "taatsdeur") {
-      const fw = s.frame === "wandvlak" ? 0.004 : 0.04, n = s.leaves, lw = n === 1 ? W : (W - 0.003) / 2;
+      const fw = this.frameWidth(), framed = fw > 0.01, n = s.leaves, side = s.side === "vast", gap = 0.004;
+      // In a photo W is the whole opening; otherwise it is the door, with the fixed panel next to it.
+      if (side && !inPhoto) W = 2 * W + gap;
+      const lw = side ? (W - gap) / 2 : n === 1 ? W : (W - 0.003) / 2;
       wall(W + 2 * fw, H + fw);
-      if (s.frame !== "wandvlak") {
+      if (framed) {
         const steel = s.frame === "staal" || !d.hasWood, fm = steel ? M : this.wood(), fd = 0.16, uv = steel ? null : ([0, 0] as [number, number]);
-        R.add(
-          this.box(fw, H + fw, fd, fm, -W / 2 - fw / 2, (H + fw) / 2, 0, uv),
-          this.box(fw, H + fw, fd, fm, W / 2 + fw / 2, (H + fw) / 2, 0, uv),
-          this.box(W + 2 * fw, fw, fd, fm, 0, H + fw / 2, 0, uv),
-        );
+        // A stepped frame: the outer 20 mm stands 8 mm proud of the part next to the door.
+        const jamb = (inner: number, width: number, depth: number) => {
+          const w2 = W / 2 + inner, top = H + inner, rail = steel ? M : this.wood(!!d.slim);
+          R.add(
+            this.box(width, top + width, depth, fm, -w2 - width / 2, (top + width) / 2, 0, uv),
+            this.box(width, top + width, depth, fm, w2 + width / 2, (top + width) / 2, 0, uv),
+            this.box(2 * w2, width, depth, rail, 0, top + width / 2, 0, uv),
+          );
+        };
+        const step = (d.slim?.frame ?? 0) > 0.03 ? 0.018 : 0;
+        if (step) jamb(0, step, fd - 0.016);
+        jamb(step, fw - step, fd);
       }
       for (let i = 0; i < n; i++) {
         const left = n === 1 ? (s.exec === "draaideur" ? s.hinge === "links" : s.pivot === "links") : i === 0;
-        const x0 = i === 0 ? -W / 2 : W / 2 - lw;
+        const x0 = i === 0 && !(side && !left) ? -W / 2 : W / 2 - lw;
+        if (side) {
+          const panel = this.leaf(lw, H, { handle: false });
+          panel.position.x = left ? W / 2 - lw : -W / 2;
+          G.add(panel);
+        }
         const piv = new THREE.Group();
         const leaf = this.leaf(lw, H - 0.006, { uo: n === 2 ? (i === 0 ? -lw / 2 : lw / 2) : 0 });
         leaf.position.y = 0.006;
@@ -444,11 +491,11 @@ export class ConfiguratorScene {
           leaf.position.z = -T / 2;
           if (!left) mirror(leaf);
           piv.add(leaf);
-          if (s.frame !== "wandvlak")
+          if (framed)
             for (const y of [0.22, H / 2 + 0.2, H - 0.22]) R.add(this.cyl(0.008, 0.008, 0.11, M, left ? x0 - 0.002 : x0 + lw + 0.002, y, T / 2 + 0.004, 16));
           this.anim.push((t) => (piv.rotation.y = (left ? -1 : 1) * t * 1.5));
         } else {
-          const a = RULES.taatsAs, off = Math.min(a.max, Math.max(a.min, lw * a.fractie));
+          const a = RULES.taatsAs, off = d.slim ? 0.07 : Math.min(a.max, Math.max(a.min, lw * a.fractie));
           piv.position.set(left ? x0 + off : x0 + lw - off, 0, 0);
           leaf.position.x = left ? -off : off;
           if (!left) mirror(leaf);
@@ -474,7 +521,7 @@ export class ConfiguratorScene {
         }
         g.add(leaf);
         g.position.set(x0, 0, z);
-        if (!inWall) for (const x of [0.12, lw - 0.12]) g.add(this.box(0.03, 0.05, 0.016, M, x, H + 0.02, 0, null));
+        if (!inWall && !d.slim) for (const x of [0.12, lw - 0.12]) g.add(this.box(0.03, 0.05, 0.016, M, x, H + 0.02, 0, null));
         const dist = (n === 1 ? W : W / 2) + (inWall ? 0.02 : 0) - 0.06;
         this.anim.push((t) => (g.position.x = x0 + (toLeft ? -1 : 1) * t * dist));
         G.add(g);
@@ -483,7 +530,18 @@ export class ConfiguratorScene {
         const reach = n === 1 ? W : W / 2;
         const minX = n === 1 && s.slide === "rechts" ? -W / 2 - ov : -W / 2 - ov - reach;
         const maxX = n === 1 && s.slide === "links" ? W / 2 + ov : W / 2 + ov + reach;
-        R.add(this.box(maxX - minX + 0.04, 0.045, 0.03, M, (minX + maxX) / 2, H + 0.045, z, null));
+        // Slim designs: the rail runs behind a walnut cover of 93 × 88 mm.
+        if (d.slim) R.add(this.box(maxX - minX + 0.048, 0.093, 0.088, this.wood(true), (minX + maxX) / 2, H + 0.0325, z + T / 2 + 0.024 - 0.044));
+        else R.add(this.box(maxX - minX + 0.04, 0.045, 0.03, M, (minX + maxX) / 2, H + 0.045, z, null));
+      }
+    } else if (d.slim) {
+      // Free-standing panels between floor and ceiling, no visible profiles.
+      // In a photo the divider is fitted to the opening, so the gaps shrink along.
+      const n = s.panels, gap = SLIM_DIVIDER.gap * (inPhoto ? W / (s.width / 1000) : 1), pw = (W - (n - 1) * gap) / n;
+      for (let i = 0; i < n; i++) {
+        const leaf = this.leaf(pw, H, { handle: false, uo: i * 0.37 });
+        leaf.position.x = -W / 2 + i * (pw + gap);
+        G.add(leaf);
       }
     } else {
       const n = s.panels, pw = W / n, pt = 0.035;
@@ -565,7 +623,7 @@ export class ConfiguratorScene {
     const W = s.width / 1000, H = s.height / 1000;
     const divider = s.exec === "roomdivider";
     // Free wall space next to the door (sliding leaves need their run) — furniture starts beyond `reach`.
-    const reach = (s.exec === "schuifdeur" ? W * 2 + 0.2 : W) / 2 + 0.25;
+    const reach = (s.exec === "schuifdeur" ? W * 2 + 0.2 : s.side === "vast" ? W * 2 : W) / 2 + 0.25;
     const half = Math.max(3.6, reach + 2.5);
     const wallH = divider ? H : Math.max(2.8, H + 0.4);
     const depth = Math.max(6.5, this.view.dist + 1.2), back = 3.2, wallT = 0.14;

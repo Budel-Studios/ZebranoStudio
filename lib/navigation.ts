@@ -99,6 +99,9 @@ export const samenwerkenLink = { label: "Samenwerken", href: "/architecten" };
 /** Primary call to action in the menu bar and on every page. */
 export const primaryCta = { label: "Vraag een voorstel", href: "/contact" };
 
+/** Button in the menu bar (Robbert, 22-12-2026): the configurator, or the request form when that module is off. */
+export const headerCta = isModuleOn("configurator") ? { label: "Configureer", href: "/configurator" } : primaryCta;
+
 /** Footer columns (Lovable design). Links tied to a module only show when it is on (visibleFooterColumns). */
 export const footerColumns: Array<{ title: string; links: Array<{ label: string; href: string; module?: ModuleKey }> }> = [
   {

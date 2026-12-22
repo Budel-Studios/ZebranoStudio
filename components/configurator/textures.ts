@@ -129,8 +129,25 @@ export function woodCanvas(px: number, meters: number, o: WoodOpts) {
   return o.grain === "h" ? rot90(c) : c;
 }
 
+/** Bump map for block-patterned glass: small raised squares of 20 mm. 1 canvas = 1 m. */
+function blocksCanvas() {
+  const n = 50, q = 24, px = n * q, c = canvas(px), x = c.getContext("2d")!;
+  x.fillStyle = "#303030";
+  x.fillRect(0, 0, px, px);
+  for (let i = 0; i < n; i++)
+    for (let j = 0; j < n; j++) {
+      const gr = x.createLinearGradient(i * q, j * q, (i + 1) * q, (j + 1) * q);
+      gr.addColorStop(0, "#fff");
+      gr.addColorStop(1, "#808080");
+      x.fillStyle = gr;
+      x.fillRect(i * q + 2, j * q + 2, q - 4, q - 4);
+    }
+  return c;
+}
+
 /** Grey bump map with grooves; null for a smooth surface. 1 canvas = 1 m. */
 export function reliefCanvas(kind: string, dir: GrainId) {
+  if (kind === "blokjes") return blocksCanvas();
   const step = ({ lamellen: 0.04, ribbel: 0.015, diagonaal: 0.05, glas: 0.012 } as Record<string, number>)[kind];
   if (!step) return null;
   const px = 512, c = canvas(px), x = c.getContext("2d")!;
