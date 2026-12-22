@@ -125,6 +125,7 @@ export const footerColumns: Array<{ title: string; links: Array<{ label: string;
       { label: "Ons verhaal", href: "/ons-verhaal" },
       { label: "Ontmoet de makers", href: "/de-makers" },
       { label: "Bewust vakmanschap", href: "/bewust-vakmanschap" },
+      { label: "Studiojournaal", href: "/journaal", module: "journal" },
       { label: "Een merk van MTB Bouw", href: "/mtb-bouw" },
     ],
   },

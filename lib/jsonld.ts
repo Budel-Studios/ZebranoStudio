@@ -1,4 +1,5 @@
 import { company } from "@/data/company";
+import type { Article } from "@/data/journaal";
 import { SITE_NAME, SITE_URL } from "@/lib/site";
 
 /**
@@ -63,6 +64,23 @@ export function serviceSchema({ name, description, path }: { name: string; descr
     url: `${SITE_URL}${path}`,
     provider: { "@id": ORG_ID },
     areaServed: { "@type": "Country", name: "Nederland" },
+  };
+}
+
+export function articleSchema(article: Article) {
+  const url = `${SITE_URL}/journaal/${article.slug}`;
+  return {
+    "@context": "https://schema.org",
+    "@type": "BlogPosting",
+    headline: article.title,
+    description: article.description,
+    image: [`${SITE_URL}${article.image.src}`, `${SITE_URL}${article.ogImage.url}`],
+    datePublished: article.published,
+    dateModified: article.updated,
+    inLanguage: "nl-NL",
+    mainEntityOfPage: url,
+    author: { "@type": "Organization", "@id": ORG_ID, name: SITE_NAME, url: SITE_URL },
+    publisher: { "@id": ORG_ID },
   };
 }
 

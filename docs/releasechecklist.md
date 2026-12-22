@@ -31,7 +31,7 @@ Bevestigen = status op `verified` + `bron` + `gecontroleerd`. Tot die tijd onzic
 
 ## Inhoud die nog ontbreekt (site werkt zonder)
 - [ ] Echte projecten met toestemming → module `projecten` aan.
-- [ ] Studiojournaal (MDX, zoals de Kozijnstudio-kennisbank) → module `journal` aan.
+- [x] Studiojournaal → module `journal` aan (23-12-2026), eerste artikel: wengé (`data/journaal.ts`).
 - [ ] Catalogus-PDF's → module `downloads` aan.
 - [ ] Configurator → module `configurator` aan en de redirect `/configurator` uit `next.config.ts` halen.
 - [ ] EN/DE-versies (teksten liggen klaar in de oude build) — pas na NL-livegang.

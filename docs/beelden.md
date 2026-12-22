@@ -42,6 +42,11 @@ Aangeleverd door de eigenaar in de Claude-sessie van 13-12-2026 ("gebruik deze f
 
 **Herkomst bevestigd (14-12-2026):** de eigenaar heeft ze zelf gemaakt; ze mogen dus gebruikt worden. Ze dienen als sfeerbeeld in de configurator en worden nooit als echt project gepresenteerd. Een vervanger moet een frontale foto zijn van een lege opening; daarna in `PHOTO_ROOMS` de hoeken van de opening en het verdwijnpunt opnieuw opmeten.
 
+## 0c. Studiojournaal (23-12-2026) — `public/images/journaal/*.jpg`
+| Bestand | Gebruikt in | Herkomst |
+|---|---|---|
+| `wenge-nerf.jpg` (+ `public/og/journaal-wenge.jpg`) | artikel over wengé | illustratie, met code getekend door Claude; geen foto van echt hout en zo ook benoemd in het bijschrift. Vervangen zodra er een eigen foto van een staal is |
+
 ## 1. Sfeerbeelden uit het Lovable-ontwerp (november 2026) — `.jpg`
 
 Gegenereerd met AI in Robberts eigen Lovable-project (het ontwerp dat in november 2026 is overgenomen). **Ze tonen de stijl, niet echte Zebrano-projecten.** Lovable kent de gebruiker de rechten op de output toe. Gebruik ze dus niet als "ons werk" of als referentieproject. Vervang ze door eigen foto's zodra die er zijn, te beginnen met de hero van de homepage en de vijf glasontwerpen.

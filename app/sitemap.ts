@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 import { collecties } from "@/data/collecties";
 import { GLASS_DOORS } from "@/data/glasdeuren";
+import { ARTICLES } from "@/data/journaal";
 import { MATERIALS } from "@/data/materialenbibliotheek";
 import { doorPages } from "@/data/producten";
 import { isModuleOn, SITE_URL } from "@/lib/site";
@@ -13,7 +14,7 @@ import { isModuleOn, SITE_URL } from "@/lib/site";
  */
 const CONTENT_UPDATED = "2026-12-13";
 
-const paths = [
+const paths: string[] = [
   "/",
   ...doorPages.map((p) => `/${p.slug}`),
   "/materialen",
@@ -38,8 +39,15 @@ const paths = [
 ];
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  return paths.map((path) => ({
+  const pages = paths.map((path) => ({
     url: path === "/" ? SITE_URL : `${SITE_URL}${path}`,
     lastModified: new Date(CONTENT_UPDATED),
   }));
+  if (!isModuleOn("journal")) return pages;
+  const latest = ARTICLES.map((a) => a.updated).sort().at(-1) ?? CONTENT_UPDATED;
+  return [
+    ...pages,
+    { url: `${SITE_URL}/journaal`, lastModified: new Date(latest) },
+    ...ARTICLES.map((a) => ({ url: `${SITE_URL}/journaal/${a.slug}`, lastModified: new Date(a.updated) })),
+  ];
 }

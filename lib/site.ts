@@ -20,8 +20,8 @@ export const MODULES = {
   configurator: true,
   /** "Alle projecten" — only real projects with permission (data/projecten.ts). */
   projecten: false,
-  /** "Het Studiojournaal" — articles (later as MDX, like the Kozijnstudio kennisbank). */
-  journal: false,
+  /** "Studiojournaal" (/journaal) — articles in data/journaal.ts (since 23-12-2026). */
+  journal: true,
   /** "Catalogi & downloads" — needs real PDF catalogues. */
   downloads: false,
   /** "Materialenbibliotheek" (/materialenbibliotheek) — rebuilt from the old site with a starter set (data/materialenbibliotheek.ts). */
