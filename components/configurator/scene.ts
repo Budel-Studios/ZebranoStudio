@@ -423,23 +423,6 @@ export class ConfiguratorScene {
     if (s.handle === "houtgreep") {
       // Solid wood grip on the 42 mm stile, with a finger groove towards the glass.
       const [gy, len] = d.slim?.grip ?? [hy, 0.36], L = d.slim?.longGrip ? len : Math.min(len, h * 0.35), cy = Math.min(gy, h * 0.5);
-      if (d.slim?.flatGrip) {
-        const x0 = w - 0.078, r = 0.026, sh = new THREE.Shape();
-        sh.moveTo(x0 + r, cy - L / 2);
-        sh.absarc(w - 0.013 - r, cy - L / 2 + r, r, -Math.PI / 2, 0, false);
-        sh.absarc(w - 0.013 - r, cy + L / 2 - r, r, 0, Math.PI / 2, false);
-        sh.absarc(x0 + r, cy + L / 2 - r, r, Math.PI / 2, Math.PI, false);
-        sh.absarc(x0 + r, cy - L / 2 + r, r, Math.PI, Math.PI * 1.5, false);
-        const geo = this.track(new THREE.ExtrudeGeometry(sh, { depth: 0.016, bevelThickness: 0.002, bevelSize: 0.002, bevelOffset: -0.002, bevelSegments: 2, curveSegments: 12 }));
-        for (const z of [T / 2 + 0.016, -T / 2 - 0.032]) {
-          const tab = new THREE.Mesh(geo, this.wood());
-          tab.position.z = z;
-          tab.castShadow = tab.receiveShadow = true;
-          g.add(tab);
-        }
-        for (const side of [1, -1]) g.add(this.box(0.022, L - 0.052, 0.016, this.wood(), w - 0.028, cy, side * (T / 2 + 0.007)));
-        return;
-      }
       for (const side of [1, -1]) {
         g.add(this.box(0.034, L, 0.02, this.wood(), w - 0.034, cy, side * (T / 2 + 0.03)));
         g.add(this.box(0.021, L, 0.02, this.wood(), w - 0.0275, cy, side * (T / 2 + 0.01)));

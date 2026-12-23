@@ -5,6 +5,7 @@ import { Breadcrumbs, container, Eyebrow } from "@/components/ui/primitives";
 import { company } from "@/data/company";
 import { getCollectie } from "@/data/collecties";
 import { getGlassDoor } from "@/data/glasdeuren";
+import { getSteelDoor } from "@/data/staaldeuren";
 import { getMaterial } from "@/data/materialenbibliotheek";
 import { getUitvoering } from "@/data/uitvoeringen";
 import { pageMetadata } from "@/lib/seo";
@@ -37,7 +38,8 @@ export default async function ContactPage({
   // Coming from a material, a design, a collection or an uitvoering page:
   // start the message for them and tick the uitvoering in the form.
   const material = materiaal ? getMaterial(materiaal) : null;
-  const design = ontwerp ? getGlassDoor(ontwerp) : null;
+  const steel = collectie === "staal";
+  const design = ontwerp ? (steel ? getSteelDoor(ontwerp) : getGlassDoor(ontwerp)) : null;
   const collection = collectie ? getCollectie(collectie) : null;
   const u = getUitvoering(uitvoering);
   const wandvlak = u?.slug === "draaideur" && optie === "wandvlak";
@@ -46,7 +48,7 @@ export default async function ContactPage({
   const initialMessage = material
     ? `Ik ben geïnteresseerd in ${material.name} (${material.code}) uit de materialenbibliotheek.\n\n`
     : design
-      ? `Ik ben geïnteresseerd in het glasontwerp ${design.name}${als}.\n\n`
+      ? `Ik ben geïnteresseerd in ${design.name}${als}, uit de ${steel ? "Staalcollectie" : "Glascollectie"}.\n\n`
       : collection
         ? `Ik ben geïnteresseerd in de ${collection.name}${als}.\n\n`
         : uitvoeringNaam

@@ -296,14 +296,14 @@ function Collections() {
       <Reveal className="flex flex-wrap items-end justify-between gap-6">
         <div>
           <Eyebrow>Collecties</Eyebrow>
-          <h2 className="mt-5 text-4xl sm:text-5xl">Vier startpunten.</h2>
+          <h2 className="mt-5 text-4xl sm:text-5xl">Vijf startpunten.</h2>
         </div>
         <Link href="/collecties" className={button({ variant: "outline", size: "sm" })}>
           Alle collecties <Arrow />
         </Link>
       </Reveal>
 
-      <div className="mt-12 grid gap-x-5 gap-y-12 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mt-12 grid gap-x-5 gap-y-12 sm:grid-cols-2 lg:grid-cols-5">
         {collecties.map((c, i) => (
           <Reveal key={c.slug} delay={i * 70}>
             <Link href={`/collecties/${c.slug}`} className="group block">
@@ -312,12 +312,12 @@ function Collections() {
                   src={c.hero.src}
                   alt={c.hero.alt}
                   fill
-                  sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
+                  sizes="(min-width: 1024px) 20vw, (min-width: 640px) 50vw, 100vw"
                   className="img-zoom object-cover"
                 />
               </div>
               <div className="mt-5 flex items-center justify-between border-b pb-4">
-                <h3 className="text-2xl">
+                <h3 className="text-2xl lg:text-xl xl:text-2xl">
                   <span className="link-line">{c.name}</span>
                 </h3>
                 <Arrow className="text-muted-foreground" />

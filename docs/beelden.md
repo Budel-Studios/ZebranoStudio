@@ -42,7 +42,7 @@ Aangeleverd door de eigenaar in de Claude-sessie van 13-12-2026 ("gebruik deze f
 | `breed.jpg` | Brede opening (leemstuc, eiken vloer), 1500 × 1280 px | eigen 3D-render (Blender, 23-12-2026), geen beeld van derden |
 | `vrij.jpg` | Vrije ruimte voor roomdividers, 1500 × 1280 px | eigen 3D-render (Blender, 23-12-2026), geen beeld van derden |
 
-Glascollectie (23-12-2026): `public/images/glas-lange-greep-taatsdeur.jpg` en `glas-smalle-strook-taatsdeur.jpg` zijn eigen 3D-renders (Blender) van eigen uitwerkingen, geen foto's van echte projecten.
+Glascollectie (23-12-2026): `public/images/deur-*.jpg` (Bo, Guus, Jim, Jesse, Lucas, Mik, Mees) zijn eigen 3D-renders (Blender) van eigen uitwerkingen, geen foto's van echte projecten.
 
 **Herkomst bevestigd (14-12-2026):** de eigenaar heeft ze zelf gemaakt; ze mogen dus gebruikt worden. Ze dienen als sfeerbeeld in de configurator en worden nooit als echt project gepresenteerd. Een vervanger moet een frontale foto zijn van een lege opening; daarna in `PHOTO_ROOMS` de hoeken van de opening en het verdwijnpunt opnieuw opmeten.
 
@@ -67,7 +67,7 @@ Gegenereerd met AI in Robberts eigen Lovable-project (het ontwerp dat in novembe
 | `col-fineer.jpg` | collecties (fineer), homepage ("Over Zebrano"), menu |
 | `col-3d.jpg` | collecties (3D), /boiserie, homepage ("Over Zebrano"), menu |
 | `col-atelier.jpg` | collecties (atelier), /mtb-bouw, homepage ("Over Zebrano"), menu |
-| `glas-jesse.jpg`, `glas-bo.jpg`, `glas-merle.jpg`, `glas-lucas.jpg`, `glas-guus.jpg` | /collecties/glas en de vijf ontwerppagina's — `data/glasdeuren.ts` |
+| `glas-jesse.jpg`, `glas-bo.jpg`, `glas-merle.jpg`, `glas-lucas.jpg`, `glas-guus.jpg` | /collecties/staal en de vijf ontwerppagina's — `data/staaldeuren.ts` |
 
 ### Stalen in de materialenbibliotheek — `public/images/materialen/*.jpg`
 

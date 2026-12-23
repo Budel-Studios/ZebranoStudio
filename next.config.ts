@@ -7,7 +7,7 @@ import type { NextConfig } from "next";
  * Pages that no longer exist (Shopify, materials database, downloads) go to
  * the closest real page.
  */
-const redirects: Array<{ source: string; destination: string }> = [
+const redirects: Array<{ source: string; destination: string; permanent?: boolean }> = [
   { source: "/products", destination: "/" },
   { source: "/products/PivotDoor", destination: "/taatsdeuren" },
   { source: "/products/SlideDoor", destination: "/schuifdeuren" },
@@ -34,6 +34,11 @@ const redirects: Array<{ source: string; destination: string }> = [
   { source: "/library", destination: "/materialenbibliotheek" },
   // 01-11-2026: wandvlak is an option of the draaideur (four uitvoeringen, data/uitvoeringen.ts).
   { source: "/wandvlakke-deuren", destination: "/draaideuren#wandvlak" },
+  // 23-12-2026: working names of Jim and Jesse.
+  { source: "/collecties/glas/lange-greep", destination: "/collecties/glas/jim" },
+  { source: "/collecties/glas/smalle-strook", destination: "/collecties/glas/jesse" },
+  // 23-12-2026: the steel Merle moved to the Staalcollectie; temporary, a solid-wood Merle is coming to this address.
+  { source: "/collecties/glas/merle", destination: "/collecties/staal/merle", permanent: false },
   { source: "/search", destination: "/" },
   { source: "/projects", destination: "/" },
   { source: "/projects/:id", destination: "/" },
@@ -65,7 +70,7 @@ const nextConfig: NextConfig = {
     },
   },
   async redirects() {
-    return redirects.map((r) => ({ ...r, permanent: true }));
+    return redirects.map((r) => ({ permanent: true, ...r }));
   },
 };
 

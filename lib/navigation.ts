@@ -42,13 +42,19 @@ export const NAV: NavGroup[] = [
   {
     id: "collecties",
     label: "Collecties",
-    intro: "Vier collecties voor je deur, boiserie voor je wand.",
+    intro: "Vijf collecties voor je deur, boiserie voor je wand.",
     items: [
       {
         label: "Glascollectie",
         href: "/collecties/glas",
         image: IMAGES.colGlas,
         note: "Designdeuren van glas: transparantie, elegantie en moderne functionaliteit in één.",
+      },
+      {
+        label: "Staalcollectie",
+        href: "/collecties/staal",
+        image: IMAGES.colStaal,
+        note: "Glazen deuren met een slank stalen profiel, van strak tot klassiek.",
       },
       {
         label: "Fineercollectie",

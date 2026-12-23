@@ -11,13 +11,13 @@ import { pageMetadata } from "@/lib/seo";
 import { cn } from "@/lib/utils";
 
 export const metadata = pageMetadata({
-  title: "Collecties: glas, fineer, 3D en atelier",
+  title: "Collecties: glas, staal, fineer, 3D en atelier",
   description:
-    "Ontdek de vier collecties van Zebrano Studio — Glas, Fineer, 3D en Atelier — of stel je eigen deur samen. Exclusieve binnendeuren op maat.",
+    "Ontdek de vijf collecties van Zebrano Studio — Glas, Staal, Fineer, 3D en Atelier — of stel je eigen deur samen. Exclusieve binnendeuren op maat.",
   path: "/collecties",
 });
 
-/** Collections overview: the four collections, two ways to start and the four choices. */
+/** Collections overview: the collections, two ways to start and the four choices. */
 export default function CollectiesPage() {
   return (
     <>
@@ -56,8 +56,8 @@ export default function CollectiesPage() {
       </section>
 
       <section id="collecties" className={cn(container, "scroll-mt-24 pb-24 lg:pb-32")}>
-        <SectionHeading eyebrow="Vier collecties" title="Kies je startpunt." className="border-t pt-14" />
-        <div className="mt-12 grid gap-x-5 gap-y-12 sm:grid-cols-2 lg:grid-cols-4">
+        <SectionHeading eyebrow="Vijf collecties" title="Kies je startpunt." className="border-t pt-14" />
+        <div className="mt-12 grid gap-x-5 gap-y-12 sm:grid-cols-2 lg:grid-cols-5">
           {collecties.map((c, i) => (
             <Reveal key={c.slug} delay={i * 70}>
               <Link href={`/collecties/${c.slug}`} className="group block">
@@ -66,13 +66,13 @@ export default function CollectiesPage() {
                     src={c.hero.src}
                     alt={c.hero.alt}
                     fill
-                    priority={i < 4}
-                    sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
+                    priority={i < 5}
+                    sizes="(min-width: 1024px) 20vw, (min-width: 640px) 50vw, 100vw"
                     className="img-zoom object-cover"
                   />
                 </div>
                 <div className="mt-5 flex items-center justify-between border-b pb-4">
-                  <h3 className="text-2xl">
+                  <h3 className="text-2xl lg:text-xl xl:text-2xl">
                     <span className="link-line">{c.name}</span>
                   </h3>
                   <Arrow className="text-muted-foreground" />

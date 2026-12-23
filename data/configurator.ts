@@ -1,4 +1,4 @@
-import { getGlassDoor } from "@/data/glasdeuren";
+import { getSteelDoor } from "@/data/staaldeuren";
 import type { UitvoeringSlug } from "@/data/uitvoeringen";
 
 /**
@@ -73,9 +73,7 @@ export type Design = {
     glassY: number;
     /** Centre height and length of the wooden grip, in metres. */
     grip: [number, number];
-    /** Flat grip with round corners, reaching over the glass, instead of the narrow one with a groove. */
-    flatGrip?: boolean;
-    /** Visible width of the door frame, in metres; a wider one is stepped. */
+    /** Visible width of the door frame, in metres. */
     frame: number;
     /** Panes of different glass; the middle one of a row of divider panels is mirrored. */
     mixed?: boolean;
@@ -118,7 +116,7 @@ function gridBars(w: number, h: number, rail: number, cols = 3, rows = 4): Regio
   return out;
 }
 
-/** Vlakken: panes as fractions of the glazed area (left, right, bottom, top), with 32 mm bars in between. */
+/** Mees: panes as fractions of the glazed area (left, right, bottom, top), with 32 mm bars in between. */
 const PANES: Array<[number, number, number, number, GlassId, boolean?]> = [
   [0, 0.62, 0.8, 1, "ribbel"], [0.62, 1, 0.88, 1, "helder"], [0.62, 1, 0.56, 0.88, "ribbel"],
   [0, 0.34, 0.4, 0.8, "ribbel"], [0.34, 0.62, 0.56, 0.8, "blokjes"], [0.34, 1, 0.4, 0.56, "ribbel", true],
@@ -203,13 +201,13 @@ function mikRegions(w: number, h: number, exec?: UitvoeringSlug): Region[] {
   ];
 }
 
-/** Lange greep: one pane of ribbed glass with a thin rail of 22 mm on both sides of it. */
+/** Jim: one pane of ribbed glass with a thin rail of 22 mm on both sides of it. */
 const thinRailRegions = (w: number, h: number, exec?: UitvoeringSlug): Region[] => [
   ...slimPane(w, h, slimRail(exec)),
   { k: "wood", x: STILE, y: Math.min(0.87, h * 0.4), w: w - 2 * STILE, h: 0.022, rail: true, t: 0.048 },
 ];
 
-/** Smalle strook: a strip of 160 mm on the hinge side, two rails and a recessed grip in between on the other side. */
+/** Jesse: a strip of 160 mm on the hinge side, two rails and a recessed grip in between on the other side. */
 function stripRegions(w: number, h: number, exec?: UitvoeringSlug): Region[] {
   const rail = slimRail(exec), strip = 0.16, bar = 0.032, post = 0.02, a1 = 0.721, a2 = 0.963;
   const m = STILE + strip, x = m + STILE, r = w - STILE, grip = exec === "roomdivider" ? 0 : 0.082, y1 = a1 + bar, mid = a2 - y1, y2 = a2 + bar;
@@ -231,11 +229,11 @@ export const SLIM_DIVIDER = { gap: 0.22, minPanel: 0.35 };
 
 export const DESIGNS: Design[] = [
   {
-    // Measured from the owner's reference photo (22-12-2026): leaf ratio 0.40, 42 mm all round, 38 mm stepped frame.
-    id: "slank-10",
-    name: "Helder",
-    status: "Ontwerp 10, massief hout",
-    text: "Eén vlak helder glas in een strakke rand van 42 mm massief hout, met een korte platte greep.",
+    // Designs 03 and 10 are one door with a choice of glass, with the grip of 03 (Robbert, 23-12-2026).
+    id: "walnoot-03",
+    name: "Bo",
+    status: "Ontwerp 03, massief hout",
+    text: "Eén doorlopend glasvlak in een slanke rand van 42 mm massief hout. Kies helder glas of ribbelglas.",
     hasWood: true,
     hasGlass: true,
     leafT: 0.054,
@@ -245,10 +243,7 @@ export const DESIGNS: Design[] = [
       return [...slimFrame(w, h, rail), { k: "glass", x: STILE, y: rail, w: w - 2 * STILE, h: h - 2 * rail }];
     },
     prijs: null,
-    slim: {
-      glass: ["helder", "grijs", "brons", "satijn", "ribbel"], size: SLIM_SIZE, glassY: 0.024, grip: [1.05, 0.2], flatGrip: true,
-      frame: 0.038, species: ["noten", "eik"],
-    },
+    slim: { glass: ["ribbel", "helder", "satijn", "grijs", "brons"], size: SLIM_SIZE, glassY: 0.024, grip: [1.06, 0.36], frame: 0.03, species: ["noten", "eik"] },
   },
   {
     id: "walnoot-02",
@@ -278,24 +273,8 @@ export const DESIGNS: Design[] = [
     slim: { glass: ["blokjes", "ribbel", "satijn", "helder"], size: SLIM_SIZE, glassY: 0.024, grip: [1.06, 0.36], frame: 0.03, species: ["noten"] },
   },
   {
-    id: "walnoot-03",
-    name: "Ribbelglas",
-    status: "Ontwerp 03, massief walnoot",
-    text: "Eén doorlopend vlak ribbelglas in een slanke omlijsting van 42 mm massief walnoot.",
-    hasWood: true,
-    hasGlass: true,
-    leafT: 0.054,
-    handles: ["houtgreep"],
-    regions: (w, h, exec) => {
-      const rail = slimRail(exec);
-      return [...slimFrame(w, h, rail), { k: "glass", x: STILE, y: rail, w: w - 2 * STILE, h: h - 2 * rail }];
-    },
-    prijs: null,
-    slim: { glass: ["ribbel", "satijn", "helder", "grijs", "brons"], size: SLIM_SIZE, glassY: 0.024, grip: [1.06, 0.36], frame: 0.03, species: ["noten"] },
-  },
-  {
     id: "walnoot-05",
-    name: "Ronde staven",
+    name: "Guus",
     status: "Ontwerp 05, massief walnoot",
     text: "Ronde walnoten staven voor ribbelglas, mooi met een zijlicht in dezelfde staven.",
     hasWood: true,
@@ -316,7 +295,7 @@ export const DESIGNS: Design[] = [
     id: "massief-11",
     name: "Lucas",
     status: "Ontwerp 11, massief wengé",
-    text: "Het raster van twaalf vakken van Lucas, nu in massief wengé met rookglas.",
+    text: "Een raster van twaalf vakken in massief wengé met rookglas.",
     hasWood: true,
     hasGlass: true,
     leafT: 0.054,
@@ -335,7 +314,7 @@ export const DESIGNS: Design[] = [
   },
   {
     id: "massief-12",
-    name: "Vlakken",
+    name: "Mees",
     status: "Ontwerp 12, massief eiken",
     text: "Negen ongelijke vakken met ribbelglas, blokjesglas en helder glas, in massief eiken.",
     hasWood: true,
@@ -382,7 +361,7 @@ export const DESIGNS: Design[] = [
   {
     // Designs 15 and 16 (23-12-2026): after two photos the owner sent of other makers' doors, worked out in our own construction.
     id: "massief-15",
-    name: "Lange greep",
+    name: "Jim",
     status: "Ontwerp 15, massief walnoot",
     text: "Ribbelglas met één dunne regel en een houten greep die doorloopt tot onderaan, getekend met een zijlicht.",
     hasWood: true,
@@ -396,7 +375,7 @@ export const DESIGNS: Design[] = [
   },
   {
     id: "massief-16",
-    name: "Smalle strook",
+    name: "Jesse",
     status: "Ontwerp 16, massief walnoot",
     text: "Ribbelglas in vier vakken: een smalle strook over de volle hoogte en twee regels met een verdiept greepvlak.",
     hasWood: true,
@@ -460,9 +439,9 @@ export const DESIGNS: Design[] = [
   },
   {
     id: "jesse",
-    name: "Jesse",
-    status: "Glascollectie (nog te bevestigen)",
-    text: getGlassDoor("jesse")?.tagline ?? "Eén vlak helder glas, verder niets.",
+    name: "Jesse, staal",
+    status: "Staalcollectie (nog te bevestigen)",
+    text: getSteelDoor("jesse")?.tagline ?? "Eén vlak helder glas, verder niets.",
     hasWood: false,
     hasGlass: true,
     leafT: 0.032,
@@ -700,8 +679,8 @@ export const PRICING: { enabled: boolean; currency: "EUR"; calc: (s: ConfigState
 };
 
 export const OPEN_QUESTIONS = [
-  "Helder, Blokjesglas, Ribbelglas en Ronde staven: de constructie wordt nog nagerekend en de maten meten we in.",
-  "Lucas, Vlakken, Latten, Mik, Lange greep en Smalle strook: ook hier worden constructie en maten nog bevestigd.",
+  "Bo, Blokjesglas en Guus: de constructie wordt nog nagerekend en de maten meten we in.",
+  "Lucas, Mees, Latten, Mik, Jim en Jesse: ook hier worden constructie en maten nog bevestigd.",
   "Lijn en Venster zijn voorbeeldontwerpen.",
   "Zijlicht en bovenlicht: maten en bevestiging bepalen we per opening.",
   "Kleinste maten en grootste hoogte (nu voorbeeldwaarden). Een deurblad is maximaal 1000 mm breed.",
@@ -749,9 +728,9 @@ export type ConfigState = {
 };
 
 export const DEFAULT_STATE: ConfigState = {
-  step: "ontwerp", room: "beton", design: "slank-10", exec: "taatsdeur", hinge: "links", pivot: "links",
+  step: "ontwerp", room: "beton", design: "walnoot-03", exec: "taatsdeur", hinge: "links", pivot: "links",
   slide: "links", mount: "op", panels: 3, dDoor: "geen", dPos: "midden", width: 942, height: 2334, species: "noten",
-  finish: "naturel", sheen: "mat", pattern: "recht", grain: "v", relief: "geen", glass: "helder", handle: "houtgreep",
+  finish: "naturel", sheen: "mat", pattern: "recht", grain: "v", relief: "geen", glass: "ribbel", handle: "houtgreep",
   metal: "zwart", frame: "geen", side: "geen", top: "geen", leafW: 0, leafH: 0,
 };
 
@@ -1012,6 +991,8 @@ const OLD_KEYS = [
   "design", "exec", "leaves", "hinge", "pivot", "slide", "mount", "panels", "dDoor", "dPos", "width", "height",
   "species", "finish", "sheen", "pattern", "grain", "relief", "glass", "handle", "metal", "frame", "room", "side",
 ];
+/** Helder went into Bo (23-12-2026). */
+export const OLD_DESIGNS: Record<string, string> = { "slank-10": "walnoot-03" };
 const NUMBERS = ["leaves", "panels", "width", "height", "leafW", "leafH"];
 export function encodeState(s: ConfigState): string {
   return URL_KEYS.map((k) => String(s[k])).join("~");
@@ -1021,6 +1002,7 @@ export function decodeState(v: string | null | undefined): Partial<ConfigState> 
   const parts = v.split("~"), old = parts.length === OLD_KEYS.length || parts.length === OLD_KEYS.length - 1;
   if (!old && parts.length !== URL_KEYS.length) return null;
   const out = Object.fromEntries((old ? OLD_KEYS : URL_KEYS).slice(0, parts.length).map((k, i) => [k, NUMBERS.includes(k) ? Number(parts[i]) : parts[i]]));
+  out.design = OLD_DESIGNS[out.design] ?? out.design;
   if (!old) return out as Partial<ConfigState>;
   const { leaves, side, ...rest } = out, s = { ...DEFAULT_STATE, ...rest } as ConfigState;
   if (s.exec === "draaideur" || s.exec === "taatsdeur") {

@@ -1,25 +1,27 @@
 /**
- * Glascollectie — the five glass designs from Robbert's Lovable design
- * (november 2026) and two solid-walnut designs of our own (23-12-2026), with their own page each (/collecties/glas/[ontwerp]).
- * Names, descriptions, glass types and profile colours come from that design;
- * confirm before launch that this is the actual range (docs/releasechecklist.md).
- * Images: AI-generated in Lovable, see docs/beelden.md.
+ * Glascollectie — our own designs in solid wood, named by Robbert (23-12-2026),
+ * each with its own page (/collecties/glas/[ontwerp]). The steel doors, some
+ * with the same names, are in data/staaldeuren.ts.
+ * Images: own renders (Blender), see docs/beelden.md.
  * Every design is available in all four uitvoeringen (data/uitvoeringen.ts);
  * `type`/`uitvoering` is how the photo shows it and the picker's default.
  */
 import type { UitvoeringSlug } from "@/data/uitvoeringen";
 
 
-export type Finish = "walnoot" | "zwart" | "brons" | "antraciet" | "champagne";
+export type Finish = "walnoot" | "eiken" | "wenge" | "zwart" | "brons" | "antraciet" | "champagne";
 
 export const FINISHES: Record<Finish, { label: string; swatch: string }> = {
   walnoot: { label: "Massief walnoot", swatch: "bg-finish-walnut" },
+  eiken: { label: "Massief eiken", swatch: "bg-finish-oak" },
+  wenge: { label: "Massief wengé", swatch: "bg-finish-wenge" },
   zwart: { label: "Mat zwart", swatch: "bg-finish-black" },
   brons: { label: "Warm brons", swatch: "bg-finish-bronze" },
   antraciet: { label: "Antraciet", swatch: "bg-finish-anthracite" },
   champagne: { label: "Champagne", swatch: "bg-finish-champagne" },
 };
 
+/** A design with its own page: a glass door in solid wood or in steel. */
 export type GlassDoor = {
   slug: string;
   name: string;
@@ -40,83 +42,42 @@ export type GlassDoor = {
 
 export const GLASS_DOORS: GlassDoor[] = [
   {
-    slug: "jesse",
-    name: "Jesse",
-    tagline: "Eén vlak helder glas, verder niets.",
-    description:
-      "Jesse is ons meest pure ontwerp: een slanke taatsdeur met één doorlopend glasvlak en een haarfijn profiel. De deur lijkt bijna te verdwijnen en laat het licht vrij spel tussen twee ruimtes.",
-    image: { src: "/images/glas-jesse.jpg", alt: "Glazen taatsdeur Jesse met één vlak helder glas en een zwart profiel" },
-    type: "Taatsdeur",
-    uitvoering: "taatsdeur",
-    glass: "Helder glas",
-    layout: "Eén vlak",
-    finish: "zwart",
-    finishes: ["zwart", "brons", "antraciet", "champagne"],
-  },
-  {
     slug: "bo",
     name: "Bo",
-    tagline: "Ribbelglas dat licht doorlaat en zicht verzacht.",
+    tagline: "Eén doorlopend glasvlak, helder of met ribbels.",
     description:
-      "Bo schuift moeiteloos langs een rail boven de opening. Het verticale ribbelglas geeft privacy zonder de ruimte donker te maken, en het warme bronzen profiel maakt het af.",
-    image: { src: "/images/glas-bo.jpg", alt: "Glazen schuifdeur Bo met verticaal ribbelglas en een bronzen profiel" },
-    type: "Schuifdeur",
-    uitvoering: "schuifdeur",
-    glass: "Ribbelglas",
-    layout: "Eén vlak",
-    finish: "brons",
-    finishes: ["brons", "zwart", "champagne"],
-  },
-  {
-    slug: "merle",
-    name: "Merle",
-    tagline: "Een zachte boog met klassieke roedes.",
-    description:
-      "Merle combineert een ronde bovenkant met zes heldere glasvakken. Tijdloos en een tikje romantisch, mooi in een gang of als entree naar de woonkamer.",
-    image: { src: "/images/glas-merle.jpg", alt: "Glazen draaideur Merle met een boog en zes vakken in een zwart profiel" },
-    type: "Draaideur",
-    uitvoering: "draaideur",
-    glass: "Helder glas",
-    layout: "Boog · 6 vakken",
-    finish: "zwart",
-    finishes: ["zwart", "antraciet", "brons"],
-  },
-  {
-    slug: "lucas",
-    name: "Lucas",
-    tagline: "Stoer raster in getint glas.",
-    description:
-      "Lucas is een grote taatsdeur met een raster van twaalf vakken en licht getint grijs glas. Industrieel van karakter, maar dankzij de slanke profielen toch verfijnd.",
-    image: { src: "/images/glas-lucas.jpg", alt: "Glazen taatsdeur Lucas met een raster van twaalf vakken in getint glas" },
+      "Bo is ons rustigste ontwerp: één groot glasvlak in een slanke rand van massief hout, met een smalle houten greep. Kies ribbelglas als je het zicht wilt verzachten, of helder glas voor een vrij doorkijkje.",
+    image: { src: "/images/deur-bo.jpg", alt: "Taatsdeur Bo in massief walnoot met één vlak ribbelglas en een smalle houten greep" },
     type: "Taatsdeur",
     uitvoering: "taatsdeur",
-    glass: "Grijs getint glas",
-    layout: "Raster · 12 vakken",
-    finish: "antraciet",
-    finishes: ["antraciet", "zwart"],
+    glass: "Ribbelglas of helder glas",
+    layout: "Eén vlak",
+    finish: "walnoot",
+    finishes: ["walnoot", "eiken"],
+    configurator: "walnoot-03",
   },
   {
     slug: "guus",
     name: "Guus",
-    tagline: "Dubbele deuren in satijnglas.",
+    tagline: "Ronde houten staven voor ribbelglas.",
     description:
-      "Guus opent in twee delen en geeft zo een royale doorgang. Het gesatineerde glas zorgt voor rust en privacy, ideaal voor een werkkamer of bibliotheek.",
-    image: { src: "/images/glas-guus.jpg", alt: "Dubbele glazen draaideur Guus met satijnglas en een champagnekleurig profiel" },
-    type: "Dubbele draaideur",
-    uitvoering: "draaideur",
-    glass: "Satijnglas",
-    layout: "Horizontaal · 4 vakken",
-    finish: "champagne",
-    finishes: ["champagne", "brons", "zwart"],
+      "Ronde staven van massief walnoot lopen over de volle hoogte voor het ribbelglas langs. Ze geven Guus ritme en diepte, ook in een zijlicht met dezelfde staven.",
+    image: { src: "/images/deur-guus.jpg", alt: "Taatsdeur Guus in massief walnoot met ronde staven voor ribbelglas en een zijlicht" },
+    type: "Taatsdeur",
+    uitvoering: "taatsdeur",
+    glass: "Ribbelglas",
+    layout: "Ronde staven",
+    finish: "walnoot",
+    finishes: ["walnoot"],
+    configurator: "walnoot-05",
   },
   {
-    // Own renders (Blender, 23-12-2026). Name is a working name, to be chosen by Robbert.
-    slug: "lange-greep",
-    name: "Lange greep",
+    slug: "jim",
+    name: "Jim",
     tagline: "Ribbelglas, één dunne regel en een greep tot onderaan.",
     description:
-      "Een houten greep loopt van heuphoogte door tot onderaan de deur en geeft het ontwerp zijn ritme. Eén dunne regel deelt het ribbelglas, en een smal zijlicht in dezelfde stijl vult de opening. Met stijlen van massief walnoot.",
-    image: { src: "/images/glas-lange-greep-taatsdeur.jpg", alt: "Taatsdeur Lange greep in massief walnoot met ribbelglas, een lange houten greep en een zijlicht" },
+      "Een houten greep loopt van heuphoogte door tot onderaan de deur en geeft Jim zijn karakter. Eén dunne regel deelt het ribbelglas, en een smal zijlicht in dezelfde stijl vult de opening. Met stijlen van massief walnoot.",
+    image: { src: "/images/deur-jim.jpg", alt: "Taatsdeur Jim in massief walnoot met ribbelglas, een lange houten greep en een zijlicht" },
     type: "Taatsdeur",
     uitvoering: "taatsdeur",
     glass: "Ribbelglas",
@@ -126,12 +87,12 @@ export const GLASS_DOORS: GlassDoor[] = [
     configurator: "massief-15",
   },
   {
-    slug: "smalle-strook",
-    name: "Smalle strook",
+    slug: "jesse",
+    name: "Jesse",
     tagline: "Vier vakken ribbelglas rond een verdiept greepvlak.",
     description:
-      "Een smalle strook glas loopt over de volle hoogte van de deur. Ernaast delen twee regels het ribbelglas op, met daartussen een greepvlak dat in het massieve walnoot is verdiept.",
-    image: { src: "/images/glas-smalle-strook-taatsdeur.jpg", alt: "Taatsdeur Smalle strook in massief walnoot met ribbelglas in vier vakken en een verdiept greepvlak" },
+      "Bij Jesse loopt een smalle strook glas over de volle hoogte van de deur. Ernaast delen twee regels het ribbelglas op, met daartussen een greepvlak dat in het massieve walnoot is verdiept.",
+    image: { src: "/images/deur-jesse.jpg", alt: "Taatsdeur Jesse in massief walnoot met ribbelglas in vier vakken en een verdiept greepvlak" },
     type: "Taatsdeur",
     uitvoering: "taatsdeur",
     glass: "Ribbelglas",
@@ -139,6 +100,51 @@ export const GLASS_DOORS: GlassDoor[] = [
     finish: "walnoot",
     finishes: ["walnoot"],
     configurator: "massief-16",
+  },
+  {
+    slug: "lucas",
+    name: "Lucas",
+    tagline: "Stoer raster met rookglas in massief wengé.",
+    description:
+      "Lucas heeft een raster van twaalf vakken met slanke roeden op rookglas. Het donkere wengé maakt de deur stoer, de smalle profielen houden hem verfijnd.",
+    image: { src: "/images/deur-lucas.jpg", alt: "Taatsdeur Lucas in massief wengé met een raster van twaalf vakken rookglas" },
+    type: "Taatsdeur",
+    uitvoering: "taatsdeur",
+    glass: "Rookglas",
+    layout: "Raster · 12 vakken",
+    finish: "wenge",
+    finishes: ["wenge"],
+    configurator: "massief-11",
+  },
+  {
+    slug: "mik",
+    name: "Mik",
+    tagline: "Een groot glasvlak naast een smalle strook met greepvlak.",
+    description:
+      "Mik zet een groot vlak ribbelglas naast een smalle strook. In die strook komen glas, een verdiept greepvlak en een geribbeld paneel van massief walnoot samen.",
+    image: { src: "/images/deur-mik.jpg", alt: "Taatsdeur Mik in massief walnoot met ribbelglas, een smalle strook, een greepvlak en een geribbeld paneel" },
+    type: "Taatsdeur",
+    uitvoering: "taatsdeur",
+    glass: "Ribbelglas",
+    layout: "Groot vlak · smalle strook",
+    finish: "walnoot",
+    finishes: ["walnoot"],
+    configurator: "massief-14",
+  },
+  {
+    slug: "mees",
+    name: "Mees",
+    tagline: "Negen vakken, drie soorten glas.",
+    description:
+      "Mees verdeelt de deur in negen ongelijke vakken met ribbelglas, blokjesglas en helder glas. Zo valt het licht overal net anders, in een rustig raam van massief eiken.",
+    image: { src: "/images/deur-mees.jpg", alt: "Draaideur Mees in massief eiken met negen vakken ribbelglas, blokjesglas en helder glas" },
+    type: "Draaideur",
+    uitvoering: "draaideur",
+    glass: "Ribbel-, blokjes- en helder glas",
+    layout: "9 vakken",
+    finish: "eiken",
+    finishes: ["eiken"],
+    configurator: "massief-12",
   },
 ];
 

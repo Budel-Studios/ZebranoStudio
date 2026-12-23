@@ -16,6 +16,7 @@ export const IMAGES = {
     alt: "Roomdivider van glas met zwarte profielen tussen keuken en eetplek",
   },
   colGlas: { src: "/images/col-glas.jpg", alt: "Glazen taatsdeur met structuurglas in een lichte hal" },
+  colStaal: { src: "/images/glas-lucas.jpg", alt: "Glazen taatsdeur met een raster van twaalf vakken in een donker stalen profiel" },
   colFineer: { src: "/images/col-fineer.jpg", alt: "Vellen houtfineer in noten en zebrano" },
   col3d: { src: "/images/col-3d.jpg", alt: "Houten deur met verticale ribbels in reliëf" },
   colAtelier: { src: "/images/col-atelier.jpg", alt: "Vakman schuurt een deur van notenhout" },

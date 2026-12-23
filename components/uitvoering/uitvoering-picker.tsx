@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 type Props = {
   /** What the request is for, as it reads after "voor": "Jesse", "de Fineercollectie". */
   subject: string;
-  /** Query that identifies the design on /contact, e.g. "ontwerp=jesse". */
+  /** Query that identifies the design on /contact, e.g. "collectie=glas&ontwerp=jesse". */
   contactQuery: string;
   /** Pre-selected uitvoering (e.g. the one in the photo); `?uitvoering=` in the URL wins. */
   initial?: UitvoeringSlug;

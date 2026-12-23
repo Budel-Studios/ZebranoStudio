@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 import { collecties } from "@/data/collecties";
 import { GLASS_DOORS } from "@/data/glasdeuren";
+import { STEEL_DOORS } from "@/data/staaldeuren";
 import { ARTICLES } from "@/data/journaal";
 import { MATERIALS } from "@/data/materialenbibliotheek";
 import { doorPages } from "@/data/producten";
@@ -12,7 +13,7 @@ import { isModuleOn, SITE_URL } from "@/lib/site";
  * you change a page's content, not on every deploy. Flow pages (/bedankt) and
  * switched-off modules are left out on purpose.
  */
-const CONTENT_UPDATED = "2026-12-13";
+const CONTENT_UPDATED = "2026-12-23";
 
 const paths: string[] = [
   "/",
@@ -25,6 +26,7 @@ const paths: string[] = [
   "/collecties",
   ...collecties.map((c) => `/collecties/${c.slug}`),
   ...GLASS_DOORS.map((d) => `/collecties/glas/${d.slug}`),
+  ...STEEL_DOORS.map((d) => `/collecties/staal/${d.slug}`),
   "/architecten",
   "/ons-verhaal",
   "/de-makers",

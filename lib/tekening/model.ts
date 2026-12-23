@@ -1,10 +1,10 @@
-import { allowance, DEFAULT_STATE, DESIGNS, EXECS, layout, RULES, type ConfigState, type GlassId, type Layout, type SpeciesId } from "@/data/configurator";
+import { allowance, DEFAULT_STATE, DESIGNS, EXECS, layout, OLD_DESIGNS, RULES, type ConfigState, type GlassId, type Layout, type SpeciesId } from "@/data/configurator";
 import type { UitvoeringSlug } from "@/data/uitvoeringen";
 
 /**
  * Parametric construction of the slim solid-wood doors, for the drawing tool
  * on /admin. Same rules as the owner's drawing scripts (collectie, slank,
- * uitvoeringen, ontwerp10, ontwerp11, ontwerp14, ontwerp15), but for every size. How an
+ * uitvoeringen, ontwerp11, ontwerp14, ontwerp15), but for every size. How an
  * opening is divided into leaf, side lights and top light comes from layout()
  * in data/configurator.ts, so the 3D configurator and the drawings agree.
  *
@@ -132,7 +132,7 @@ const WOOD: Partial<Record<SpeciesId, Door["wood"]>> = {
 
 /** Designs that can be drawn, with their drawing number. A new design needs its construction here. */
 const TECH: Record<string, string> = {
-  "slank-10": "10", "walnoot-02": "02", "walnoot-03": "03", "walnoot-05": "05",
+  "walnoot-02": "02", "walnoot-03": "03", "walnoot-05": "05",
   "massief-11": "11", "massief-12": "12", "massief-13": "13", "massief-14": "14",
   "massief-15": "15", "massief-16": "16",
 };
@@ -176,7 +176,7 @@ function drawnGrip(nr: string, grip: number, exec: UitvoeringSlug): number {
   const fromLeaf: Record<string, number> = { "14": 1000, "15": 506, "16": 858 };
   return nr in fromLeaf ? fromLeaf[nr] + (exec === "taatsdeur" ? TZ : LZ0) : grip * 1000;
 }
-/** Lange greep starts just above the floor, so its centre is much lower. */
+/** Jim starts just above the floor, so its centre is much lower. */
 const gripRange = (design: string): [number, number] => (TECH[design] === "15" ? [510, 900] : [700, 1400]);
 
 export function defaults(design: string, exec: UitvoeringSlug): TechInput {
@@ -223,7 +223,7 @@ export function decodeTech(v: unknown): TechInput {
   const old = parts.length === OLD_KEYS.length;
   if (parts.length !== KEYS.length && !old) return first;
   const q: Partial<Record<(typeof KEYS)[number] | (typeof OLD_KEYS)[number], string>> = Object.fromEntries((old ? OLD_KEYS : KEYS).map((k, n) => [k, parts[n]]));
-  const d = TECH_DESIGNS.find((x) => x.id === q.design), exec = EXECS.find((e) => e.id === q.exec)?.id;
+  const d = TECH_DESIGNS.find((x) => x.id === (OLD_DESIGNS[q.design ?? ""] ?? q.design)), exec = EXECS.find((e) => e.id === q.exec)?.id;
   if (!d || !exec) return first;
   const n = defaults(d.id, exec), slim = d.slim!;
   if (n.exec !== exec) return n;
@@ -399,14 +399,14 @@ const NOTE_GLASS = "Glas opsluiten met stelblokjes in de hoeken en rondom lijmen
 const NOTE_CALC = "Laat raamwerk, hoeklassen en beslag narekenen door een constructeur.";
 const NOTE_RODS = "Staven met ronde pen Ø16 x 15 mm in boven- en onderregel.";
 const GLASS_WORD: Record<string, string> = {
-  "10": "glas in één vlak", "02": "drie glasvelden", "03": "glas in één vlak", "05": "ronde staven voor het glas", "11": "raster van twaalf vakken", "12": "negen vakken", "14": "smalle strook met ingelaten greepvlak en geribbeld paneel",
+  "02": "drie glasvelden", "03": "glas in één vlak", "05": "ronde staven voor het glas", "11": "raster van twaalf vakken", "12": "negen vakken", "14": "smalle strook met ingelaten greepvlak en geribbeld paneel",
   "15": "glas in één vlak met een dunne regel en een greep tot onderaan", "16": "vier vakken met een smalle strook en een verdiept greepvlak",
 };
 
 /** Room dividers have no grip. */
 const DIVIDER_WORD: Record<string, string> = { "14": "smalle strook met geribbeld paneel", "15": "glas in één vlak met een dunne regel", "16": "vier vakken met een smalle strook" };
 
-/** Vlakken: panes as fractions of the glazed area (left, right, bottom, top), and the bars between them. */
+/** Mees: panes as fractions of the glazed area (left, right, bottom, top), and the bars between them. */
 const PANES: Array<[number, number, number, number, GlassId, boolean?]> = [
   [0, 0.62, 0.8, 1, "ribbel"], [0.62, 1, 0.88, 1, "helder"], [0.62, 1, 0.56, 0.88, "ribbel"], [0, 0.34, 0.4, 0.8, "ribbel"],
   [0.34, 0.62, 0.56, 0.8, "blokjes"], [0.34, 1, 0.4, 0.56, "ribbel", true], [0, 0.66, 0.14, 0.4, "ribbel", true],
@@ -550,7 +550,7 @@ class Builder {
     }
     if (nr === "11") this.grid(id, [a, z0, c, z1], kind ? Math.max(1, Math.round((c - a) / 290)) : 3, kind === "boven" ? Math.max(1, Math.round((z1 - z0) / 600)) : 4, beside);
   }
-  /** Lange greep: one thin rail on both sides of the glass. */
+  /** Jim: one thin rail on both sides of the glass. */
   thinRail(leaf: string, [a, , c]: Rect, bottom: number, height: number) {
     const z = bottom + Math.min(870, Math.round(height * 0.4));
     for (const [y0, y1] of [[3, 23], [33, 51]]) this.add("Roeden", "Roede liggend", [a, z, c, z + 22], y0, y1, "h", { leaf });
@@ -565,7 +565,7 @@ class Builder {
     const cut = [f[0], ...xs.flatMap((x) => [x - b, x + b]), f[2]];
     for (const z of zs) for (let k = 0; k < cut.length; k += 2) both("Roede liggend", [cut[k], z - b, cut[k + 1], z + b], "h");
   }
-  /** Vlakken: nine panes, each with its own sheet of glass. */
+  /** Mees: nine panes, each with its own sheet of glass. */
   panes(leaf: string, group: string, f: Rect, flip: boolean, [list, bars]: [typeof PANES, Bar[]], beside: Span = [f[1], f[3]]) {
     const m = 16, X = (q: number) => Math.round(f[0] + (f[2] - f[0]) * q), Z = (q: number) => (q === 0 ? f[1] : q === 1 ? f[3] : Math.round(beside[0] + (beside[1] - beside[0]) * q));
     const lo = (g: (q: number) => number, q: number) => g(q) + (q === 0 ? 0 : m), hi = (g: (q: number) => number, q: number) => g(q) - (q === 1 ? 0 : m);
@@ -627,7 +627,7 @@ class Builder {
     if (divider) this.turn(leaf, x0 + x1, first, firstGlass, tube);
   }
 
-  /** Smalle strook: a strip of glass on the hinge side, two rails and a recessed grip between them on the closing side. */
+  /** Jesse: a strip of glass on the hinge side, two rails and a recessed grip between them on the closing side. */
   quarters(leaf: string, group: string, x0: number, x1: number, z0: number, z1: number, [A, u, c, v]: Rect, steel: "koker" | "taats" | "schuif") {
     const first = this.parts.length, firstGlass = this.glass.length, divider = this.i.exec === "roomdivider", glass = this.i.glass, o = { leaf };
     const m1 = c - 160, m0 = m1 - S, mid = divider ? z0 + 858 : this.i.gripCentre, a1 = mid - 137, b1 = mid - 105, a2 = mid + 105, b2 = mid + 137;
@@ -658,15 +658,7 @@ class Builder {
   grip(leaf: string, edge: number, dir: 1 | -1) {
     if (this.nr === "14" || this.nr === "16") return;
     const slim = techDesign(this.i.design).slim!, half = slim.grip[1] * 500, z0 = this.i.gripCentre - half, z1 = this.i.gripCentre + half;
-    const X = (u: number) => edge + dir * u, span = (u: number, v: number): Span => (dir > 0 ? [X(u), X(v)] : [X(v), X(u)]);
-    if (slim.flatGrip) {
-      const [a, b] = span(13, 78), [c, d] = span(17, 39);
-      for (const [y0, y1, back] of [[-34, -14, false], [LT + 14, LT + 34, true]] as const) {
-        this.add("Beslag in hout", "Greep, plat met ronde hoeken", [a, z0, b, z1], y0, y1, "v", { leaf, round: 26 });
-        this.add("Beslag in hout", "Afstandslat achter greep", [c, z0 + 26, d, z1 - 26], back ? LT : -14, back ? LT + 14 : 0, "v", { leaf });
-      }
-      return;
-    }
+    const X = (u: number) => edge + dir * u;
     // Finger groove on the side of the glass.
     const front: Pt[] = [[X(51), -40], [X(17), -40], [X(17), 0], [X(38), 0], [X(38), -20], [X(51), -20]];
     this.profile("Beslag in hout", "Greep met vingergroef", front, z0, z1, { leaf });
@@ -740,16 +732,9 @@ export function buildDoor(i: TechInput): Door {
   } else if (i.exec === "draaideur") {
     const J = slim.frame * 1000, W = i.width - 20, H = i.height - 10, D = i.wall, x = J + (VL && VL + GAP) + (VL ? 0 : GAP), z1 = LZ0 + HB, y = LT + GAP, e = x + LW, zt = z1 + GAP;
     d.W = W; d.H = H; d.hasFrame = true;
-    if (nr === "10") {
-      // Frame in two steps: 20 mm in front, 8 mm deep.
-      b.add("Kozijn", "Stijl met trede", [0, 0, J, H - J], 0, D, "v", { cuts: [{ r: [20, -1, J + 1, H], y0: -1, y1: 8 }] });
-      b.add("Kozijn", "Stijl met trede", [W - J, 0, W, H - J], 0, D, "v", { cuts: [{ r: [W - J - 1, -1, W - 20, H], y0: -1, y1: 8 }] });
-      b.add("Kozijn", "Bovendorpel met trede", [0, H - J, W, H], 0, D, "h", { cuts: [{ r: [20, H - J - 1, W - 20, H - 20], y0: -1, y1: 8 }] });
-    } else {
-      b.add("Kozijn", "Stijl", [0, 0, J, H - J], 0, D);
-      b.add("Kozijn", "Stijl", [W - J, 0, W, H - J], 0, D);
-      b.add("Kozijn", "Bovendorpel", [0, H - J, W, H], 0, D, "h");
-    }
+    b.add("Kozijn", "Stijl", [0, 0, J, H - J], 0, D);
+    b.add("Kozijn", "Stijl", [W - J, 0, W, H - J], 0, D);
+    b.add("Kozijn", "Bovendorpel", [0, H - J, W, H], 0, D, "h");
     if (!VL) b.add("Kozijn", "Aanslaglat", [J, 0, J + 12, H - J], y, D);
     b.add("Kozijn", "Aanslaglat", [VL ? J : J + 12, H - J - 12, W - J, H - J], y, D, "h");
     if (!VR) b.add("Kozijn", "Aanslaglat", [W - J - 12, 0, W - J, H - J - 12], y, D);
@@ -771,10 +756,10 @@ export function buildDoor(i: TechInput): Door {
     d.vx = sectionX(b, nr, x, LW);
     d.hd = [[], [[0, J], ...(VL ? [[J, J + VL] as Span] : []), [x, e], ...(VR ? [[W - J - VR, W - J] as Span] : []), [W - J, W]], [[0, W]]];
     d.hDetail = [[0, J], [x, x + S], [e - S, e], [W - J, W], ...(VL ? [[J, J + S], [x - GAP - S, x - GAP]] as Span[] : []), ...(VR ? [[e + GAP, e + GAP + S], [W - J - S, W - J]] as Span[] : [])];
-    const deep = Math.min(D + 14, 124), frame = nr === "10" ? "Kozijn met trede" : "Kozijn";
+    const deep = Math.min(D + 14, 124);
     d.details = [
       VL ? { t: "H", box: [x - 87, -55, x + 83, 90], name: "Zijlicht, sluitstijl en greep" }
-        : { t: "H", box: [x - J - GAP - 15, -55, 150 + x - J - GAP, deep], name: `${frame}, sluitstijl en greep` },
+        : { t: "H", box: [x - J - GAP - 15, -55, 150 + x - J - GAP, deep], name: "Kozijn, sluitstijl en greep" },
       VR ? { t: "H", box: [e - 60, -20, e + 65, 84], name: "Scharnierzijde en zijlicht" }
         : { t: "H", box: [W - 116, -20, W + 19, deep], name: "Scharnierzijde" },
       UP ? { t: "V", box: [-45, z1 - 65, 90, z1 + 70], name: "Bovenregel en bovenlicht" }
@@ -848,7 +833,7 @@ export function buildDoor(i: TechInput): Door {
     fact("Speling", `${TZ} mm onder, ${TTOP} mm boven, 4 en 8 mm opzij`);
   } else {
     // The lights stand in the opening; the leaf overlaps them the way it overlaps the wall.
-    const W = i.width, H = i.height, x = VL - 10, e = x + LW, z1 = LZ0 + HB, xr = W - VR, zt = H - UP, travel = LW - (nr === "14" || nr === "16" ? 95 : slim.flatGrip ? 130 : 95);
+    const W = i.width, H = i.height, x = VL - 10, e = x + LW, z1 = LZ0 + HB, xr = W - VR, zt = H - UP, travel = LW - 95;
     d.wy = [64, 64 + i.wall]; d.top = z1 + 83;
     b.leaf("1", x, e, LZ0, z1, { steel: "schuif", flip: mirrored });
     b.grip("1", x, 1);

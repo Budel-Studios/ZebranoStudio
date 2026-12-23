@@ -7,7 +7,7 @@ import { Reveal } from "@/components/ui/reveal";
 import { collecties } from "@/data/collecties";
 import { cn } from "@/lib/utils";
 
-/** "Andere collecties" — the other three collections, like "Andere ontwerpen" on a glass design page. */
+/** "Andere collecties" — the other collections, like "Andere ontwerpen" on a glass design page. */
 export function OtherCollections({ current }: { current: string }) {
   const others = collecties.filter((c) => c.slug !== current);
   return (
@@ -19,7 +19,7 @@ export function OtherCollections({ current }: { current: string }) {
             Alle collecties <Arrow />
           </Link>
         </Reveal>
-        <ul className="mt-10 grid gap-x-5 gap-y-10 sm:grid-cols-3">
+        <ul className="mt-10 grid gap-x-5 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
           {others.map((c, i) => (
             <Reveal as="li" key={c.slug} delay={i * 70}>
               <Link href={`/collecties/${c.slug}`} className="group block">
@@ -28,7 +28,7 @@ export function OtherCollections({ current }: { current: string }) {
                     src={c.hero.src}
                     alt={c.hero.alt}
                     fill
-                    sizes="(min-width: 640px) 33vw, 100vw"
+                    sizes="(min-width: 1024px) 25vw, (min-width: 640px) 50vw, 100vw"
                     className="img-zoom object-cover"
                   />
                 </div>

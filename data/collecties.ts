@@ -1,6 +1,6 @@
 /**
  * Collections — the original site only had short English texts for these
- * four lines (hard-coded on the collection pages). Translated and lightly
+ * lines (Staal was added on 23-12-2026, Robbert) (hard-coded on the collection pages). Translated and lightly
  * edited; no new product claims added. Taglines in the wording of the Lovable
  * design (november 2026). Hero images from the Lovable design, gallery
  * images from the old site — see docs/beelden.md.
@@ -21,7 +21,7 @@ export const collecties: Collectie[] = [
     slug: "glas",
     name: "Glascollectie",
     tagline: "Designdeuren van glas: transparantie, elegantie en moderne functionaliteit in één.",
-    text: "Ontdek onze glazen deuren: zeven ontwerpen, elk als taatsdeur, schuifdeur, draaideur of roomdivider. Gemaakt met veiligheidsglas en verfijnde afwerkingen, voor een tijdloos, open gevoel.",
+    text: "Ontdek onze glazen deuren in massief hout: zeven ontwerpen, elk als taatsdeur, schuifdeur, draaideur of roomdivider. Gemaakt met veiligheidsglas en verfijnde afwerkingen, voor een tijdloos, open gevoel.",
     meta: {
       title: "Glascollectie: glazen deuren en wanden",
       description:
@@ -33,6 +33,18 @@ export const collecties: Collectie[] = [
       { src: "/images/glas-staal.webp", alt: "Glazen scheidingswand met zwarte stalen profielen" },
       { src: "/images/glas-in-lood.webp", alt: "Wand met gekleurd glas-in-lood" },
     ],
+  },
+  {
+    slug: "staal",
+    name: "Staalcollectie",
+    tagline: "Glazen deuren met een slank stalen profiel, van strak tot klassiek.",
+    text: "Ontdek onze stalen glasdeuren: vijf ontwerpen, elk als taatsdeur, schuifdeur, draaideur of roomdivider.",
+    meta: {
+      title: "Staalcollectie: glazen deuren met stalen profiel",
+      description: "De Staalcollectie van Zebrano Studio: glazen deuren met een slank stalen profiel, volledig op maat.",
+    },
+    hero: { src: "/images/glas-lucas.jpg", alt: "Glazen taatsdeur met een raster van twaalf vakken in een donker stalen profiel" },
+    gallery: [],
   },
   {
     slug: "fineer",
@@ -99,7 +111,7 @@ export const startOpties = {
     {
       label: "Optie 1",
       title: "Ontdek onze collecties",
-      text: "Weet je niet waar je moet beginnen? Bekijk onze collecties Glas, Fineer, 3D en Atelier en ontdek de ontwerpen, materialen en afwerkingen die jou inspireren. Wij helpen je de perfecte match te vinden voor jouw stijl en ruimte.",
+      text: "Weet je niet waar je moet beginnen? Bekijk onze collecties Glas, Staal, Fineer, 3D en Atelier en ontdek de ontwerpen, materialen en afwerkingen die jou inspireren. Wij helpen je de perfecte match te vinden voor jouw stijl en ruimte.",
     },
     {
       label: "Optie 2",

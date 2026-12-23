@@ -14,8 +14,8 @@ import { primaryCta } from "@/lib/navigation";
 import { pageMetadata } from "@/lib/seo";
 import { cn } from "@/lib/utils";
 
-/** The glass collection has its own pages (app/collecties/glas). */
-const OWN_ROUTE = new Set(["glas"]);
+/** The glass and steel collections have their own pages (app/collecties/glas and staal). */
+const OWN_ROUTE = new Set(["glas", "staal"]);
 
 export const dynamicParams = false;
 
