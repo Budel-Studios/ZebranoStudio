@@ -9,11 +9,14 @@ import { InfoPanel } from "@/components/configurator/info-panel";
 import { Arrow } from "@/components/ui/arrow";
 import { button } from "@/components/ui/button";
 import {
-  configCode, defaultSize, designDefaults, DESIGNS, drawnLight, EXECS, execsFor, encodeState, FINISHES, fitPhoto, framesFor, freeSide, getDesign, getPhotoRoom, GLASS,
-  glassFor, GRAINS, handlesFor, layout, lightRegions, limits, panelRange, METALS, nameOf,
+  configCode, defaultSize, designDefaults, DESIGNS, drawnLight, EXECS, execsFor, encodeState, fitPhoto, framesFor, freeSide, getDesign, getPhotoRoom, GLASS,
+  glassFor, GRAINS, handlesFor, layout, lightRegions, limits, materialOf, panelRange, METALS, nameOf,
   isArched, normalize, OPEN_QUESTIONS, PATTERNS, photoRoomsFor, RELIEFS, ROOMS, RULES, SHEENS, showsMetal, speciesFor, summaryRows, visibleSteps, woodName,
   type ConfigState, type Design, type Option, type PhotoRoom, type Region,
 } from "@/data/configurator";
+import { FINISH_CATEGORIES, finishesFor, finishOn, finishRecord, getFinish } from "@/data/finishes";
+import { FinishPicker, FinishSwatch } from "@/components/configurator/finish-picker";
+import { finishFlat } from "@/components/configurator/finish-textures";
 import { woodBase, woodCanvas, type WoodOpts } from "@/components/configurator/textures";
 import type { ConfiguratorScene } from "@/components/configurator/scene";
 import { track } from "@/lib/track";
@@ -79,8 +82,9 @@ function Options<K extends keyof ConfigState>({
 }
 
 const partFill = (d: Design, s: ConfigState) => {
-  const c = `rgb(${woodBase(d.slim && !d.slim.species.includes(s.species) ? d.slim.species[0] : s.species, s.finish).join(",")})`;
-  return (r: Region) => ({ fill: r.k === "wood" || r.k === "rod" ? c : r.k === "glass" ? "#cfdcd8" : "var(--color-foreground)", fillOpacity: r.k === "glass" ? 0.75 : 1 });
+  const species = d.slim && !d.slim.species.includes(s.species) ? d.slim.species[0] : s.species;
+  const c = `rgb(${woodBase(species, finishOn(species, s.finish)).join(",")})`, coat = getFinish(s.finish);
+  return (r: Region) => ({ fill: r.k === "wood" || r.k === "rod" ? c : r.k === "glass" ? "#cfdcd8" : r.k === "metal" && coat.kind === "steel" ? finishFlat(coat) : "var(--color-foreground)", fillOpacity: r.k === "glass" ? 0.75 : 1 });
 };
 
 const outline = (p: Array<[number, number]>) => `M${p.map((q) => q.join(" ")).join("L")}Z`;
@@ -342,15 +346,15 @@ export function Configurator({ initial }: { initial: Partial<ConfigState> | null
   }, [sceneKey, status]);
   useEffect(() => sceneRef.current?.setOpen(open), [open, status]);
 
-  const rows = summaryRows(s);
+  const rows = summaryRows(s), finish = getFinish(s.finish);
   const sumParts = [
     nameOf(EXECS, s.exec) + (s.exec === "roomdivider" ? (d.slim?.screen ? "" : `, ${s.panels} panelen`) : ""),
     `${s.exec === "roomdivider" ? "" : "opening "}${s.width} × ${s.height} mm`,
     ...(s.side !== "geen" ? [s.side === "beide" ? "twee zijlichten" : "zijlicht"] : []),
     ...(s.top !== "geen" ? ["bovenlicht"] : []),
-    ...(d.hasWood ? [`${woodName(s)}, ${nameOf(FINISHES, s.finish).toLowerCase()}`] : []),
+    ...(d.hasWood ? [`${woodName(s)}, ${finish.kind === "tint" ? finish.name.toLowerCase() : finish.onRequest ? "afwerking op aanvraag" : `olie ${finish.name}`}`] : [`staal, ${finish.onRequest ? "afwerking op aanvraag" : finish.name}`]),
     ...(d.hasGlass ? [nameOf(GLASS, s.glass).toLowerCase() + (d.hasWood && !/glas$/i.test(nameOf(GLASS, s.glass)) ? " glas" : "")] : []),
-    ...(d.slim ? [] : [`${nameOf(METALS, s.metal).toLowerCase()} beslag`]),
+    ...(d.slim || !d.hasWood ? [] : [`${nameOf(METALS, s.metal).toLowerCase()} beslag`]),
   ];
 
   return (
@@ -418,6 +422,11 @@ export function Configurator({ initial }: { initial: Partial<ConfigState> | null
               {d.name}<span className="text-copper">.</span>
             </p>
             <p className="max-w-full rounded-sm bg-background/70 px-1.5 max-lg:truncate text-[0.8125rem] text-foreground/80 backdrop-blur-sm sm:text-sm">{sumParts.join(" · ")}</p>
+            {!finish.verified && (
+              <p className="rounded-sm bg-background/70 px-1.5 text-xs text-foreground/80 backdrop-blur-sm" title="De kleur op het scherm is nog niet vergeleken met een fysiek staal.">
+                Voorlopige weergave
+              </p>
+            )}
           </div>
         </div>
 
@@ -610,36 +619,59 @@ function StepBody({ s, set, d, rows, onSent }: { s: ConfigState; set: (p: Partia
       );
     }
     case "materiaal": {
+      const material = materialOf(s), chosen = getFinish(s.finish);
+      const provisional = "De kleuren op het scherm zijn voorlopig: ze zijn nog niet vergeleken met fysieke stalen. De echte stalen zie je bij de afspraak.";
       if (!d.hasWood)
         return (
           <>
-            {head("Materiaal", "Profiel en kleur", `${d.name} heeft geen houten vlakken. Je kiest hier de kleur van het profiel; het beslag krijgt dezelfde kleur.`)}
-            <Group title="Profielkleur">{metalOpts}</Group>
+            {head("Materiaal", "Staal in jouw kleur", `${d.name} heeft een profiel van staal met een poedercoating. Het beslag krijgt dezelfde afwerking.`)}
+            <FinishPicker material={material} value={s.finish} onPick={(id) => set({ finish: id })} />
+            <p className="text-[0.8125rem] text-muted-foreground">{provisional}</p>
           </>
         );
       const base: WoodOpts = { species: s.species, finish: s.finish, pattern: s.pattern, grain: s.grain };
+      /** Real walnut and oak in the oil "Walnut" are easily mixed up, so each species says what it is. */
+      const about: Record<string, string> = { eik: "Geolied, in tien kleuren", noten: "Echt notenhout", wenge: "Echt wengé, van nature donker" };
+      const sample = (k: "species" | "finish" | "pattern", id: string) => {
+        const species = k === "species" ? (id as ConfigState["species"]) : s.species, f = getFinish(k === "finish" ? id : finishOn(species, s.finish));
+        const cls = "aspect-[4/3] border-b";
+        if (f.kind === "oak") return <FinishSwatch finish={f} pattern={k === "pattern" ? (id as ConfigState["pattern"]) : undefined} className={cls} />;
+        return <span className={cn("block w-full bg-cover bg-center", cls)} style={{ backgroundImage: `url(${woodSwatch({ ...base, species, finish: f.id, ...(k === "pattern" ? { pattern: id as ConfigState["pattern"] } : {}) })})` }} />;
+      };
       const sw = (k: "species" | "finish" | "pattern", list: Option[]) => (
         <div className="grid grid-cols-2 gap-2">
           {list.map((o) => (
             <button key={o.id} type="button" aria-pressed={s[k] === o.id} onClick={() => set({ [k]: o.id } as Partial<ConfigState>)}
               className={cn(optCls(s[k] === o.id), "gap-0 overflow-hidden p-0 after:bottom-4 after:top-auto")}>
-              <span className="block aspect-[4/3] w-full border-b bg-cover bg-center" style={{ backgroundImage: `url(${woodSwatch({ ...base, [k]: o.id })})` }} />
+              {sample(k, o.id)}
               <span className="flex flex-col px-3 pb-3 pt-2.5">
                 <b className="text-[0.9375rem] font-medium">{o.name}</b>
-                {o.sub && <small className="text-[0.8125rem] leading-snug text-muted-foreground">{o.sub}</small>}
+                {(o.sub ?? (k === "species" && about[o.id])) && <small className="text-[0.8125rem] leading-snug text-muted-foreground">{o.sub ?? about[o.id]}</small>}
               </span>
             </button>
           ))}
         </div>
       );
+      const colours = material === "eik" ? (
+        <>
+          <p className="mb-6 text-[0.9375rem] text-muted-foreground">
+            {FINISH_CATEGORIES["oak-oil"].text}{chosen.id === "oak-walnut" && " Walnut is een kleur op eiken, geen notenhout."}
+          </p>
+          <FinishPicker material={material} value={s.finish} onPick={(id) => set({ finish: id })} />
+        </>
+      ) : (
+        <>
+          <Group title="Kleur en afwerking">{sw("finish", finishesFor(material))}</Group>
+          <Group title="Glans"><Options k="sheen" s={s} set={set} list={SHEENS} /></Group>
+        </>
+      );
       if (d.slim)
         return (
           <>
-            {head("Materiaal", "Massief hout", `${d.name} maken we van ${woodName(s).toLowerCase()}, zonder fineer. Je kiest de kleur en de glans.`)}
+            {head("Materiaal", "Massief hout", `${d.name} maken we van ${woodName(s).toLowerCase()}, zonder fineer. ${material === "eik" ? "Je kiest de kleur van de olie." : "Je kiest de kleur en de glans."}`)}
             {d.slim.species.length > 1 && <Group title="Houtsoort">{sw("species", speciesFor(d))}</Group>}
-            <Group title="Kleur en afwerking">{sw("finish", FINISHES)}</Group>
-            <Group title="Glans"><Options k="sheen" s={s} set={set} list={SHEENS} /></Group>
-            <p className="text-[0.8125rem] text-muted-foreground">Stalen en kleuren op het scherm zijn indicatief. Het echte hout zie je bij de afspraak.</p>
+            {colours}
+            <p className="text-[0.8125rem] text-muted-foreground">{provisional}</p>
           </>
         );
       const parket = s.pattern === "parket";
@@ -647,8 +679,7 @@ function StepBody({ s, set, d, rows, onSent }: { s: ConfigState; set: (p: Partia
         <>
           {head("Materiaal", "Hout en afwerking", "Houtsoort, kleur, patroon en reliëf kies je los van elkaar.")}
           <Group title="Houtsoort">{sw("species", speciesFor(d))}</Group>
-          <Group title="Kleur en afwerking">{sw("finish", FINISHES)}</Group>
-          <Group title="Glans"><Options k="sheen" s={s} set={set} list={SHEENS} /></Group>
+          {colours}
           <Group title="Patroon">{sw("pattern", PATTERNS)}</Group>
           <Group title={parket ? "Richting van het patroon" : "Nerfrichting"}><Options k="grain" s={s} set={set} list={GRAINS} /></Group>
           {parket && !RULES.reliefMetParket ? (
@@ -656,7 +687,7 @@ function StepBody({ s, set, d, rows, onSent }: { s: ConfigState; set: (p: Partia
           ) : (
             <Group title="Reliëf of 3D-bewerking" note="Het reliëf volgt de nerfrichting."><Options k="relief" s={s} set={set} list={RELIEFS} /></Group>
           )}
-          <p className="text-[0.8125rem] text-muted-foreground">Stalen en kleuren op het scherm zijn indicatief. Het echte hout zie je bij de afspraak.</p>
+          <p className="text-[0.8125rem] text-muted-foreground">{provisional}</p>
         </>
       );
     }
@@ -682,7 +713,7 @@ function StepBody({ s, set, d, rows, onSent }: { s: ConfigState; set: (p: Partia
         <>
           {head("Details", "Beslag en afwerking", d.slim ? "Het staal en het beslag zitten zoveel mogelijk verborgen in het hout." : "De greep en de kleur van het beslag maken de deur af.")}
           {!(d.slim && s.exec === "roomdivider") && <Group title="Greep"><Options k="handle" s={s} set={set} list={handlesFor(s)} /></Group>}
-          {!showsMetal(s) ? null : d.hasWood ? <Group title={d.slim ? "Kleur van de scharnieren" : "Beslagkleur"}>{metalOpts}</Group> : <Group title="Beslagkleur" note={`Volgt de profielkleur: ${nameOf(METALS, s.metal)}.`} />}
+          {!showsMetal(s) ? null : d.hasWood ? <Group title={d.slim ? "Kleur van de scharnieren" : "Beslagkleur"}>{metalOpts}</Group> : <Group title="Beslagkleur" note={`Volgt de afwerking van het profiel: ${getFinish(s.finish).name}.`} />}
           {(s.exec === "draaideur" || s.exec === "taatsdeur") && (
             <Group title="Kozijn of omlijsting"><Options k="frame" s={s} set={set} cols={1} list={framesFor(s)} /></Group>
           )}
@@ -741,6 +772,9 @@ function RequestForm({ s, onSent }: { s: ConfigState; onSent: () => void }) {
       `Aanvraag via de configurator (${code})`,
       "",
       ...summaryRows(s).map(([k, val]) => `${k}: ${val}`),
+      "",
+      ...finishRecord(getFinish(s.finish)).map(([k, val]) => `${k}: ${val}`),
+      "",
       `Getoond in de ruimte: ${getPhotoRoom(s.room)?.name ?? nameOf(ROOMS, s.room)} (alleen sfeer)`,
       "",
       `Configuratie openen: ${link}`,
@@ -777,8 +811,8 @@ function RequestForm({ s, onSent }: { s: ConfigState; onSent: () => void }) {
       {type === "zakelijk" && <label className={cn(lab, "col-span-full")}>Bedrijf<input name="bedrijf" autoComplete="organization" className={field} /></label>}
       <label className={cn(lab, "col-span-full")}>Plaats<input name="plaats" autoComplete="address-level2" className={field} /></label>
       <label className={cn(lab, "col-span-full")}>
-        <span>Opmerking <span className="font-normal text-muted-foreground">(optioneel)</span></span>
-        <textarea name="opmerking" rows={3} placeholder="Wanneer wil je de deur, en is er al een bouwtekening?" className={field} />
+        <span>Opmerking <span className="font-normal text-muted-foreground">{getFinish(s.finish).onRequest ? "(noem hier de afwerking die je zoekt)" : "(optioneel)"}</span></span>
+        <textarea name="opmerking" rows={3} placeholder={getFinish(s.finish).onRequest ? "Welke afwerking zoek je? En wanneer wil je de deur?" : "Wanneer wil je de deur, en is er al een bouwtekening?"} className={field} />
       </label>
       <input name="website" tabIndex={-1} autoComplete="off" aria-hidden className="absolute left-[-9999px] h-0 w-0 opacity-0" />
       <label className="col-span-full flex items-start gap-2.5 text-sm text-muted-foreground">

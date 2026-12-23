@@ -1,3 +1,4 @@
+import { finishLabel, finishOn, getFinish, type FinishMaterial } from "@/data/finishes";
 import { getSteelDoor } from "@/data/staaldeuren";
 import type { UitvoeringSlug } from "@/data/uitvoeringen";
 
@@ -10,12 +11,14 @@ import type { UitvoeringSlug } from "@/data/uitvoeringen";
  *
  * The rest is SAMPLE DATA and not the confirmed range yet: designs "Lijn" and
  * "Venster" are placeholders, species,
- * finishes, glass types, handles and colours are a starter set, and every
+ * glass types, handles and colours are a starter set, and every
  * limit in RULES is an example value (`bevestigd: false`). Open points are in
  * OPEN_QUESTIONS and docs/releasechecklist.md.
  *
  * Prices: every choice has `prijs: null` and PRICING.enabled is false, so the
  * configurator shows no prices, basket or checkout. Fill these in later.
+ *
+ * Finishes (oak oils, powder coatings) have their own catalogue: data/finishes.ts.
  *
  * Adding a design = one object in DESIGNS; `regions(w, h)` describes one leaf
  * in metres (origin bottom-left, handle side on the right).
@@ -328,7 +331,7 @@ export const DESIGNS: Design[] = [
       return kind === "zij" ? this.regions(w, h, exec) : slimPane(w, h, STILE);
     },
     prijs: null,
-    slim: { glass: ["blokjes", "ribbel", "satijn", "helder"], size: SLIM_SIZE, glassY: 0.024, grip: [1.06, 0.36], frame: 0.03, species: ["noten"] },
+    slim: { glass: ["blokjes", "ribbel", "satijn", "helder"], size: SLIM_SIZE, glassY: 0.024, grip: [1.06, 0.36], frame: 0.03, species: ["noten", "eik"] },
   },
   {
     id: "walnoot-05",
@@ -347,7 +350,7 @@ export const DESIGNS: Design[] = [
       return [...slimFrame(w, h, rail), { k: "glass", x: STILE, y: rail, w: iw, h: h - 2 * rail }, ...rods];
     },
     prijs: null,
-    slim: { glass: ["ribbel", "satijn", "helder", "grijs", "brons"], size: SLIM_SIZE, sidePanel: true, glassY: 0.0375, grip: [1.05, 0.7], frame: 0.03, species: ["noten"] },
+    slim: { glass: ["ribbel", "satijn", "helder", "grijs", "brons"], size: SLIM_SIZE, sidePanel: true, glassY: 0.0375, grip: [1.05, 0.7], frame: 0.03, species: ["noten", "eik"] },
   },
   {
     id: "massief-11",
@@ -368,7 +371,7 @@ export const DESIGNS: Design[] = [
       return [...slimPane(w, h, rail), ...gridBars(w, h, rail, Math.max(1, Math.round((w - 2 * STILE) / 0.29)), kind === "zij" ? 4 : Math.max(1, Math.round(h / 0.6)))];
     },
     prijs: null,
-    slim: { glass: ["rook", "grijs", "brons", "helder"], size: SLIM_SIZE, glassY: 0.027, grip: [1.06, 0.36], frame: 0.03, species: ["wenge"] },
+    slim: { glass: ["rook", "grijs", "brons", "helder"], size: SLIM_SIZE, glassY: 0.027, grip: [1.06, 0.36], frame: 0.03, species: ["wenge", "eik"] },
   },
   {
     id: "massief-12",
@@ -414,7 +417,7 @@ export const DESIGNS: Design[] = [
     regions: (w, h, exec) => mikRegions(w, h, exec),
     light: (kind, w, h, exec) => slimPane(w, h, kind === "zij" ? slimRail(exec) : STILE),
     prijs: null,
-    slim: { glass: ["ribbel", "satijn", "rook", "helder"], size: { draaideur: [1000, 2500], taatsdeur: [1000, 2500], schuifdeur: [955, 2475], roomdivider: [2240, 2600] }, glassY: 0.027, grip: [1, 0.25], frame: 0.03, species: ["noten"] },
+    slim: { glass: ["ribbel", "satijn", "rook", "helder"], size: { draaideur: [1000, 2500], taatsdeur: [1000, 2500], schuifdeur: [955, 2475], roomdivider: [2240, 2600] }, glassY: 0.027, grip: [1, 0.25], frame: 0.03, species: ["noten", "eik"] },
   },
   {
     // Designs 15 and 16 (23-12-2026): after two photos the owner sent of other makers' doors, worked out in our own construction.
@@ -429,7 +432,7 @@ export const DESIGNS: Design[] = [
     regions: thinRailRegions,
     light: (kind, w, h, exec) => slimPane(w, h, kind === "zij" ? slimRail(exec) : STILE),
     prijs: null,
-    slim: { glass: ["ribbel", "satijn", "helder", "grijs", "brons"], size: SLIM_SIZE, sideLight: 400, glassY: 0.027, grip: [0.506, 0.988], longGrip: true, frame: 0.03, species: ["noten"] },
+    slim: { glass: ["ribbel", "satijn", "helder", "grijs", "brons"], size: SLIM_SIZE, sideLight: 400, glassY: 0.027, grip: [0.506, 0.988], longGrip: true, frame: 0.03, species: ["noten", "eik"] },
   },
   {
     id: "massief-16",
@@ -443,7 +446,7 @@ export const DESIGNS: Design[] = [
     regions: stripRegions,
     light: (kind, w, h, exec) => slimPane(w, h, kind === "zij" ? slimRail(exec) : STILE),
     prijs: null,
-    slim: { glass: ["ribbel", "satijn", "helder", "grijs", "brons"], size: SLIM_SIZE, glassY: 0.024, grip: [0.86, 0.21], frame: 0.03, species: ["noten"] },
+    slim: { glass: ["ribbel", "satijn", "helder", "grijs", "brons"], size: SLIM_SIZE, glassY: 0.024, grip: [0.86, 0.21], frame: 0.03, species: ["noten", "eik"] },
   },
   {
     // Design 19 (23-12-2026): the arched door of the Staalcollectie, in solid wengé (Robbert).
@@ -461,7 +464,7 @@ export const DESIGNS: Design[] = [
     start: "draaideur",
     execNote: "Als draaideur is Merle zelf rond, met een rond kozijn. Als taatsdeur, schuifdeur of roomdivider, en met een zijlicht of bovenlicht, zit de boog in een recht deurblad.",
     prijs: null,
-    slim: { glass: ["helder", "rook", "grijs", "brons", "satijn"], size: SLIM_SIZE, glassY: 0.027, grip: [1.06, 0.36], frame: 0.03, species: ["wenge"] },
+    slim: { glass: ["helder", "rook", "grijs", "brons", "satijn"], size: SLIM_SIZE, glassY: 0.027, grip: [1.06, 0.36], frame: 0.03, species: ["wenge", "eik"] },
   },
   {
     id: "lijn",
@@ -582,14 +585,6 @@ export const SPECIES: Array<Option<SpeciesId> & { rgb: [number, number, number];
   { id: "essen", name: "Essen", rgb: [214, 194, 158], stripe: false, prijs: null },
   // Only for the solid designs that name it, see speciesFor().
   { id: "wenge", name: "Wengé", rgb: [52, 43, 32], stripe: false, prijs: null },
-];
-
-export type FinishId = "naturel" | "wit" | "gerookt" | "zwart";
-export const FINISHES: Array<Option<FinishId> & { tint: [number, number, number, number] | null }> = [
-  { id: "naturel", name: "Naturel", tint: null, prijs: null },
-  { id: "wit", name: "Licht gepigmenteerd", tint: [238, 232, 222, 0.42], prijs: null },
-  { id: "gerookt", name: "Gerookt", tint: [78, 54, 36, 0.42], prijs: null },
-  { id: "zwart", name: "Zwart gebeitst", tint: [28, 25, 23, 0.82], prijs: null },
 ];
 
 export type SheenId = "mat" | "zijde";
@@ -760,7 +755,8 @@ export const OPEN_QUESTIONS = [
   "Lijn en Venster zijn voorbeeldontwerpen.",
   "Zijlicht en bovenlicht: maten en bevestiging bepalen we per opening.",
   "Kleinste maten en grootste hoogte (nu voorbeeldwaarden). Een deurblad is maximaal 1000 mm breed.",
-  "Assortiment houtsoorten, afwerkingen, glassoorten, grepen en kleuren.",
+  "Assortiment houtsoorten, glassoorten en grepen.",
+  "Afwerkingen: de kleuren op het scherm zijn voorlopig, tot ze met echte stalen zijn vergeleken.",
   "Mag reliëf samen met het parketpatroon? Nu uitgezet.",
   "Plek van het taatspunt (nu 20% van de breedte, tussen 100 en 350 mm).",
   "Roomdivider: maximaal aantal panelen en welk deurdeel mogelijk is.",
@@ -786,7 +782,8 @@ export type ConfigState = {
   width: number;
   height: number;
   species: SpeciesId;
-  finish: FinishId;
+  /** Id in data/finishes.ts: the oil or colour of the wood, or the coating of a steel design. */
+  finish: string;
   sheen: SheenId;
   pattern: PatternId;
   grain: GrainId;
@@ -866,6 +863,9 @@ export const glassFor = (d: Design) =>
 /** Species a visitor can choose for a design. */
 export const speciesFor = (d: Design) =>
   d.slim ? d.slim.species.map((id) => byId(SPECIES, id)) : SPECIES.filter((x) => x.id !== "wenge");
+
+/** What the finish goes on: the chosen species, or steel for a design without wood. */
+export const materialOf = (s: Pick<ConfigState, "design" | "species">): FinishMaterial => (getDesign(s.design).hasWood ? s.species : "staal");
 
 export const execsFor = (d: Design) => (d.execs ? EXECS.filter((e) => d.execs!.includes(e.id)) : EXECS);
 
@@ -969,7 +969,6 @@ export function normalize(input: Partial<ConfigState>): ConfigState {
     [s.width, s.height] = defaultSize(s.design, s.exec);
   }
   s.species = pick(SPECIES, s.species, "eik") as SpeciesId;
-  s.finish = pick(FINISHES, s.finish, "naturel") as FinishId;
   s.metal = pick(METALS, s.metal, "zwart") as MetalId;
   const { slim } = getDesign(s.design);
   if (slim) {
@@ -977,6 +976,11 @@ export function normalize(input: Partial<ConfigState>): ConfigState {
     if (!slim.species.includes(s.species)) s.species = slim.species[0];
     Object.assign(s, { pattern: "recht", grain: "v", relief: "geen", mount: "op", dDoor: "geen" });
   }
+  const material = materialOf(s);
+  // A steel design used to take the colour of its fittings: keep that choice from an older link.
+  s.finish = material === "staal" ? finishOn(material, s.finish, s.metal) : finishOn(material, s.finish);
+  // The oil decides the sheen of oak.
+  if (material === "eik") s.sheen = "mat";
   const gl = glassFor(getDesign(s.design));
   if (!gl.some((g) => g.id === s.glass)) s.glass = gl[0]?.id ?? "helder";
   const fr = framesFor(s);
@@ -1042,13 +1046,14 @@ export function summaryRows(s: ConfigState): Array<[string, string]> {
   }
   if (d.hasWood) {
     r.push(["Houtsoort", woodName(s)]);
-    r.push(["Afwerking", `${nameOf(FINISHES, s.finish)}, ${nameOf(SHEENS, s.sheen).toLowerCase()}`]);
+    r.push(["Afwerking", finishLabel(getFinish(s.finish)) + (s.species === "eik" ? "" : `, ${nameOf(SHEENS, s.sheen).toLowerCase()}`)]);
     if (!d.slim) r.push(["Patroon", `${nameOf(PATTERNS, s.pattern)}, ${nameOf(GRAINS, s.grain).toLowerCase()}`]);
     if (s.relief !== "geen") r.push(["Reliëf", nameOf(RELIEFS, s.relief)]);
   }
   if (d.hasGlass) r.push(["Glas", nameOf(GLASS, s.glass)]);
   if (!d.slim || s.exec !== "roomdivider") r.push(["Greep", nameOf(HANDLES, s.handle)]);
-  if (showsMetal(s)) r.push([d.hasWood ? "Beslagkleur" : "Profiel en beslag", nameOf(METALS, s.metal)]);
+  if (!d.hasWood) r.push(["Profiel en beslag", `Staal, ${finishLabel(getFinish(s.finish))}`]);
+  else if (showsMetal(s)) r.push(["Beslagkleur", nameOf(METALS, s.metal)]);
   if (s.exec === "draaideur" || s.exec === "taatsdeur") r.push(["Kozijn", nameOf(FRAMES, s.frame)]);
   return r;
 }

@@ -7,6 +7,8 @@ import {
 import {
   mottled, parquetCanvas, planksCanvas, reliefCanvas, tilesCanvas, woodCanvas, type RGB,
 } from "@/components/configurator/textures";
+import { FinishMaterials } from "@/components/configurator/finish-materials";
+import { getFinish } from "@/data/finishes";
 
 /**
  * The 3D view of the configurator (three.js). Framework-free: the React
@@ -42,6 +44,8 @@ export class ConfiguratorScene {
   private geoms: THREE.BufferGeometry[] = [];
   private tex = new Map<string, THREE.Texture>();
   private mats = new Map<string, THREE.Material>();
+  /** Oak oils and powder coatings, see data/finishes.ts. */
+  private finishes: FinishMaterials;
   private ro: ResizeObserver;
   private reduce = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
   private s: ConfigState | null = null;
@@ -62,6 +66,8 @@ export class ConfiguratorScene {
     r.shadowMap.enabled = true;
     r.shadowMap.type = THREE.PCFSoftShadowMap;
     r.setClearColor(0xf2f0ea);
+
+    this.finishes = new FinishMaterials(r.capabilities.getMaxAnisotropy(), () => (this.dirty = true));
 
     const pm = new THREE.PMREMGenerator(r);
     this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
@@ -126,6 +132,7 @@ export class ConfiguratorScene {
     this.clear();
     this.tex.forEach((t) => t.dispose());
     this.mats.forEach((m) => m.dispose());
+    this.finishes.dispose();
     this.scene.environment?.dispose();
     this.renderer.dispose();
   }
@@ -259,6 +266,7 @@ export class ConfiguratorScene {
   private buildPhoto(p: PhotoRoom) {
     const s = this.s!;
     this.renderer.setClearColor(0x000000, 0);
+    this.finishes.expose(0.5);
     this.catcher.visible = this.catcherIn.visible = true;
     const W = s.width / 1000, H = s.height / 1000;
     this.doorGroup.position.x = 0;
@@ -311,9 +319,11 @@ export class ConfiguratorScene {
   private wood(rail = false) {
     const s = this.s!;
     const o = { species: s.species, finish: s.finish, pattern: s.pattern, grain: rail ? ("h" as const) : s.grain };
+    const f = getFinish(s.finish);
+    if (f.kind === "oak") return this.finishes.oak(f, { pattern: s.pattern, grain: o.grain, bump: this.groove() });
     const k = JSON.stringify(o);
     return this.mat(`wood${k}${s.relief}${s.sheen}`, () => {
-      const bump = s.relief !== "geen" ? this.texture(`relief${s.relief}${s.grain}`, () => reliefCanvas(s.relief, s.grain), 1, false) : null;
+      const bump = this.groove();
       return new THREE.MeshStandardMaterial({
         map: this.texture(`wood${k}`, () => woodCanvas(1024, 1, o)),
         bumpMap: bump,
@@ -324,7 +334,16 @@ export class ConfiguratorScene {
     });
   }
 
+  /** Milled grooves (Reliëf), if chosen. */
+  private groove() {
+    const { relief, grain } = this.s!;
+    return relief !== "geen" ? this.texture(`relief${relief}${grain}`, () => reliefCanvas(relief, grain), 1, false) : null;
+  }
+
+  /** The steel of a steel design in its coating; in a wooden door the fittings. */
   private metal() {
+    const f = getFinish(this.s!.finish);
+    if (f.kind === "steel") return this.finishes.steel(f);
     const m = byId(METALS, this.s!.metal);
     return this.mat(`metal${m.id}`, () => new THREE.MeshStandardMaterial({ color: m.c, metalness: m.m, roughness: m.r }));
   }
@@ -356,15 +375,14 @@ export class ConfiguratorScene {
   }
 
   /** Box with UVs in metres (optionally offset), so tiling textures keep their real scale. */
-  private box(w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number, uv: [number, number] | null = [0, 0]) {
+  private box(w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number, offset: [number, number] | null = [0, 0]) {
+    const uv = offset ?? [0, 0];
     const g = this.track(new THREE.BoxGeometry(w, h, d));
-    if (uv) {
-      const a = g.attributes.uv as THREE.BufferAttribute;
-      for (let i = 0; i < a.count; i++) {
-        const f = Math.floor(i / 4);
-        const sx = f < 2 ? d : w, sy = f === 2 || f === 3 ? d : h;
-        a.setXY(i, (a.getX(i) - 0.5) * sx + 0.5 + uv[0], (a.getY(i) - 0.5) * sy + 0.5 + uv[1]);
-      }
+    const a = g.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < a.count; i++) {
+      const f = Math.floor(i / 4);
+      const sx = f < 2 ? d : w, sy = f === 2 || f === 3 ? d : h;
+      a.setXY(i, (a.getX(i) - 0.5) * sx + 0.5 + uv[0], (a.getY(i) - 0.5) * sy + 0.5 + uv[1]);
     }
     const mesh = new THREE.Mesh(g, m);
     mesh.position.set(x, y, z);
@@ -387,7 +405,13 @@ export class ConfiguratorScene {
   }
 
   private cyl(rt: number, rb: number, h: number, m: THREE.Material, x: number, y: number, z: number, seg = 32) {
-    const mesh = new THREE.Mesh(this.track(new THREE.CylinderGeometry(rt, rb, h, seg)), m);
+    const g = this.track(new THREE.CylinderGeometry(rt, rb, h, seg));
+    if (getFinish(this.s!.finish).kind !== "tint") {
+      // The finishes of the catalogue have their real scale here as well.
+      const uv = g.attributes.uv as THREE.BufferAttribute, round = 2 * Math.PI * rt;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * round, uv.getY(i) * h);
+    }
+    const mesh = new THREE.Mesh(g, m);
     mesh.position.set(x, y, z);
     mesh.castShadow = mesh.receiveShadow = true;
     return mesh;
@@ -658,6 +682,7 @@ export class ConfiguratorScene {
     this.renderer.clippingPlanes = [];
     this.catcher.visible = this.catcherIn.visible = false;
     const room = byId(ROOMS, s.room);
+    this.finishes.expose(room.light === "dag" ? 0.7 : 1);
     const W = s.width / 1000, H = s.height / 1000;
     const divider = s.exec === "roomdivider";
     // Free wall space next to the door (sliding leaves need their run) — furniture starts beyond `reach`.

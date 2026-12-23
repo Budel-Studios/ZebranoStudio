@@ -1,4 +1,5 @@
-import { byId, FINISHES, SPECIES, type FinishId, type GrainId, type PatternId, type SpeciesId } from "@/data/configurator";
+import { getFinish } from "@/data/finishes";
+import { byId, SPECIES, type GrainId, type PatternId, type SpeciesId } from "@/data/configurator";
 
 /**
  * Procedural canvas textures for the configurator: wood veneer (straight,
@@ -19,10 +20,11 @@ export const mix = (a: RGB, b: readonly number[], t: number): RGB => a.map((v, i
 const rgb = (a: RGB) => `rgb(${a[0]},${a[1]},${a[2]})`;
 const rgba = (a: RGB, o: number) => `rgba(${a[0]},${a[1]},${a[2]},${o})`;
 
-export function woodBase(species: SpeciesId, finish: FinishId): RGB {
+export function woodBase(species: SpeciesId, finish: string): RGB {
   const s = byId(SPECIES, species);
-  const f = byId(FINISHES, finish);
-  return f.tint ? mix(s.rgb, f.tint, f.tint[3]) : s.rgb;
+  const f = getFinish(finish);
+  if (f.kind === "oak") return f.tones[2];
+  return f.kind === "tint" && f.tint ? mix(s.rgb, f.tint, f.tint[3]) : s.rgb;
 }
 
 function canvas(w: number, h = w) {
@@ -103,7 +105,7 @@ function chevron(ctx: Ctx, r: () => number, base: RGB, stripe: boolean, meters: 
   }
 }
 
-export type WoodOpts = { species: SpeciesId; finish: FinishId; pattern: PatternId; grain: GrainId };
+export type WoodOpts = { species: SpeciesId; finish: string; pattern: PatternId; grain: GrainId };
 
 /** Door veneer: a square canvas of `px` pixels covering `meters`. */
 export function woodCanvas(px: number, meters: number, o: WoodOpts) {
