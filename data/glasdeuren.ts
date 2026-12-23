@@ -116,7 +116,7 @@ export const GLASS_DOORS: GlassDoor[] = [
     tagline: "Ribbelglas, één dunne regel en een greep tot onderaan.",
     description:
       "Een houten greep loopt van heuphoogte door tot onderaan de deur en geeft het ontwerp zijn ritme. Eén dunne regel deelt het ribbelglas, en een smal zijlicht in dezelfde stijl vult de opening. Met stijlen van massief walnoot.",
-    image: { src: "/images/glas-lange-greep.jpg", alt: "Taatsdeur Lange greep in massief walnoot met ribbelglas, een lange houten greep en een zijlicht" },
+    image: { src: "/images/glas-lange-greep-taatsdeur.jpg", alt: "Taatsdeur Lange greep in massief walnoot met ribbelglas, een lange houten greep en een zijlicht" },
     type: "Taatsdeur",
     uitvoering: "taatsdeur",
     glass: "Ribbelglas",
@@ -131,7 +131,7 @@ export const GLASS_DOORS: GlassDoor[] = [
     tagline: "Vier vakken ribbelglas rond een verdiept greepvlak.",
     description:
       "Een smalle strook glas loopt over de volle hoogte van de deur. Ernaast delen twee regels het ribbelglas op, met daartussen een greepvlak dat in het massieve walnoot is verdiept.",
-    image: { src: "/images/glas-smalle-strook.jpg", alt: "Taatsdeur Smalle strook in massief walnoot met ribbelglas in vier vakken en een verdiept greepvlak" },
+    image: { src: "/images/glas-smalle-strook-taatsdeur.jpg", alt: "Taatsdeur Smalle strook in massief walnoot met ribbelglas in vier vakken en een verdiept greepvlak" },
     type: "Taatsdeur",
     uitvoering: "taatsdeur",
     glass: "Ribbelglas",
