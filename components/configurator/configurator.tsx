@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Info } from "lucide-react";
 import { submitAanvraag } from "@/app/contact/actions";
+import { InfoPanel } from "@/components/configurator/info-panel";
 import { Arrow } from "@/components/ui/arrow";
 import { button } from "@/components/ui/button";
 import {
@@ -19,7 +21,9 @@ import { cn } from "@/lib/utils";
 
 /**
  * The door configurator: 3D view (left / top on mobile) and a step-by-step
- * panel. All choices and rules live in data/configurator.ts; the 3D view in
+ * panel, together exactly one screen: only the choices in the panel scroll, the
+ * page has no footer (components/footer-gate.tsx) and the explanation is in
+ * info-panel.tsx. All choices and rules live in data/configurator.ts; the 3D view in
  * components/configurator/scene.ts. The request is sent through the same
  * server action as /contact (lib/email.ts), with the configuration in the
  * message, and ends on /bedankt.
@@ -230,6 +234,7 @@ export function Configurator({ initial }: { initial: Partial<ConfigState> | null
   const router = useRouter();
   const [s, setS] = useState<ConfigState>(() => normalize(initial ?? {}));
   const [open, setOpen] = useState(false);
+  const [info, setInfo] = useState(false);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const hostRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLDivElement>(null);
@@ -279,10 +284,6 @@ export function Configurator({ initial }: { initial: Partial<ConfigState> | null
   const go = (id: ConfigState["step"]) => {
     setS((prev) => ({ ...prev, step: id }));
     bodyRef.current?.scrollTo({ top: 0 });
-    if (window.innerWidth < 1024 && bodyRef.current) {
-      const top = bodyRef.current.getBoundingClientRect().top + window.scrollY - (hostRef.current?.offsetHeight ?? 0) - 90;
-      if (window.scrollY > top) window.scrollTo({ top });
-    }
   };
 
   // 3D view: loaded on the client only, so three.js stays out of the first page load.
@@ -318,7 +319,7 @@ export function Configurator({ initial }: { initial: Partial<ConfigState> | null
     // Cover the stage where possible, but never crop the opening (with room for a sliding door's run).
     const runW = (photo.x1 - photo.x0) * (s.exec === "schuifdeur" ? 2.6 : photo.cam ? 1 : 1.2);
     // Keep the opening between the room buttons (top) and the summary (bottom).
-    const padTop = 56, padBottom = stage.w < 640 ? 76 : 70, band = Math.max(120, stage.h - padTop - padBottom);
+    const padTop = 56, padBottom = 70, band = Math.max(120, stage.h - padTop - padBottom);
     const scale = Math.min(Math.max(stage.w / photo.w, stage.h / photo.h), band / (photo.y1 - photo.y0), stage.w / runW);
     const w = photo.w * scale, h = photo.h * scale;
     const place = (size: number, box: number, focus: number, at: number) =>
@@ -353,11 +354,11 @@ export function Configurator({ initial }: { initial: Partial<ConfigState> | null
   ];
 
   return (
-    <section className="px-3 pb-3 pt-[76px] sm:px-4 sm:pt-[84px] lg:h-[100svh]">
+    <section className="relative h-dvh overflow-hidden px-3 pb-3 pt-[76px] sm:px-4 sm:pb-4 sm:pt-[84px]">
       <h1 className="sr-only">Stel je deur samen in 3D</h1>
-      <div className="mx-auto grid h-full max-w-[1600px] gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(380px,460px)]">
+      <div className="mx-auto grid h-full max-w-[1600px] grid-rows-[minmax(0,42fr)_minmax(0,58fr)] gap-3 max-lg:landscape:grid-cols-2 max-lg:landscape:grid-rows-1 lg:grid-cols-[minmax(0,1fr)_minmax(380px,460px)] lg:grid-rows-1">
         {/* 3D view */}
-        <div ref={hostRef} className="sticky top-[72px] z-10 h-[46svh] min-h-[300px] overflow-hidden rounded-sm bg-sand sm:top-[80px] lg:relative lg:top-0 lg:h-full">
+        <div ref={hostRef} className="relative min-w-0 overflow-hidden rounded-sm bg-sand">
           {photo && (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={photo.src} alt="" aria-hidden className="absolute inset-0 size-full scale-110 object-cover opacity-70 blur-2xl" />
@@ -366,7 +367,7 @@ export function Configurator({ initial }: { initial: Partial<ConfigState> | null
             {photo && (
               <PhotoBackdrop base={room!} fit={photo} arched={isArched(s)} />
             )}
-            <canvas ref={canvasRef} className={cn("absolute inset-0 size-full", room3d && "cursor-grab touch-pan-y active:cursor-grabbing")}
+            <canvas ref={canvasRef} className={cn("absolute inset-0 size-full", room3d && "cursor-grab touch-none active:cursor-grabbing")}
               aria-label={room3d ? "3D-weergave van je deur. Sleep om rond te kijken." : "Je deur in de gekozen ruimte."} />
           </div>
           {status !== "ready" && (
@@ -407,19 +408,22 @@ export function Configurator({ initial }: { initial: Partial<ConfigState> | null
               {room3d && <button type="button" onClick={() => sceneRef.current?.resetView()} className="h-9 rounded-sm border border-foreground/15 bg-background/80 px-3 text-[0.8125rem] backdrop-blur-md hover:border-foreground max-sm:hidden">
                 Beeld terug
               </button>}
+              <button type="button" onClick={() => setInfo(true)} aria-haspopup="dialog" aria-label="Uitleg over de configurator" className="h-9 rounded-sm border border-foreground/15 bg-background/80 px-3 text-[0.8125rem] backdrop-blur-md hover:border-foreground flex items-center gap-1.5 max-sm:px-2.5">
+                <Info className="size-4" strokeWidth={1.5} /><span className="max-sm:hidden">Uitleg</span>
+              </button>
             </div>
           </div>
           <div className="pointer-events-none absolute inset-x-4 bottom-3 flex flex-wrap items-baseline gap-x-4 gap-y-1 sm:inset-x-6 sm:bottom-5">
             <p className="font-display text-2xl font-light leading-none sm:text-4xl">
               {d.name}<span className="text-copper">.</span>
             </p>
-            <p className="rounded-sm bg-background/70 px-1.5 text-[0.8125rem] text-foreground/80 backdrop-blur-sm sm:text-sm">{sumParts.join(" · ")}</p>
+            <p className="max-w-full rounded-sm bg-background/70 px-1.5 max-lg:truncate text-[0.8125rem] text-foreground/80 backdrop-blur-sm sm:text-sm">{sumParts.join(" · ")}</p>
           </div>
         </div>
 
         {/* Panel */}
-        <div className="flex flex-col rounded-sm border bg-background lg:h-full lg:overflow-hidden">
-          <div className="border-b px-5 pb-3 pt-4 sm:px-7">
+        <div className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-sm border bg-background">
+          <div className="border-b px-5 pb-2 pt-2 sm:px-7 lg:pb-3 lg:pt-4">
             <ol className="flex gap-1" aria-label="Stappen">
               {steps.map((st, j) => (
                 <li key={st.id} className="flex flex-1">
@@ -436,11 +440,11 @@ export function Configurator({ initial }: { initial: Partial<ConfigState> | null
             </p>
           </div>
 
-          <div ref={bodyRef} className="flex-1 px-5 pb-8 pt-7 sm:px-7 lg:overflow-y-auto">
+          <div ref={bodyRef} className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-8 pt-5 sm:px-7 lg:pt-7">
             <StepBody s={s} set={set} d={d} rows={rows} onSent={() => router.push("/bedankt")} />
           </div>
 
-          <div className="sticky bottom-0 flex gap-2.5 border-t bg-background px-5 py-4 sm:px-7 lg:static lg:rounded-b-sm">
+          <div className="flex gap-2.5 border-t px-5 py-2.5 sm:px-7 lg:py-4">
             {idx > 0 && (
               <button type="button" onClick={() => go(steps[idx - 1].id)} className={button({ variant: "outline", size: "lg" })}>
                 Vorige
@@ -455,6 +459,7 @@ export function Configurator({ initial }: { initial: Partial<ConfigState> | null
           </div>
         </div>
       </div>
+      <InfoPanel open={info} onClose={() => setInfo(false)} />
     </section>
   );
 }
@@ -462,9 +467,9 @@ export function Configurator({ initial }: { initial: Partial<ConfigState> | null
 function StepBody({ s, set, d, rows, onSent }: { s: ConfigState; set: (p: Partial<ConfigState>) => void; d: Design; rows: Array<[string, string]>; onSent: () => void }) {
   const head = (eyebrow: string, title: string, lead: ReactNode) => (
     <>
-      <p className="eyebrow">{eyebrow}</p>
-      <h2 className="mt-4 text-3xl leading-[1.08] sm:text-[2.375rem]">{title}</h2>
-      <p className="mb-7 mt-3 max-w-[42ch] text-muted-foreground">{lead}</p>
+      <p className="eyebrow max-lg:hidden">{eyebrow}</p>
+      <h2 className="text-2xl leading-[1.08] lg:mt-4 lg:text-[2.375rem]">{title}</h2>
+      <p className="mb-5 mt-2 max-w-[42ch] text-muted-foreground max-lg:text-sm lg:mb-7 lg:mt-3">{lead}</p>
     </>
   );
   const metalOpts = (
