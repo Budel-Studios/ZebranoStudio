@@ -4,7 +4,7 @@ import type { UitvoeringSlug } from "@/data/uitvoeringen";
 /**
  * Parametric construction of the slim solid-wood doors, for the drawing tool
  * on /admin. Same rules as the owner's drawing scripts (collectie, slank,
- * uitvoeringen, ontwerp10, ontwerp11, ontwerp14), but for every size. How an
+ * uitvoeringen, ontwerp10, ontwerp11, ontwerp14, ontwerp15), but for every size. How an
  * opening is divided into leaf, side lights and top light comes from layout()
  * in data/configurator.ts, so the 3D configurator and the drawings agree.
  *
@@ -134,6 +134,7 @@ const WOOD: Partial<Record<SpeciesId, Door["wood"]>> = {
 const TECH: Record<string, string> = {
   "slank-10": "10", "walnoot-02": "02", "walnoot-03": "03", "walnoot-05": "05",
   "massief-11": "11", "massief-12": "12", "massief-13": "13", "massief-14": "14",
+  "massief-15": "15", "massief-16": "16",
 };
 export const TECH_DESIGNS = DESIGNS.filter((d) => TECH[d.id] && d.slim);
 export const techDesign = (id: string) => TECH_DESIGNS.find((d) => d.id === id) ?? TECH_DESIGNS[0];
@@ -170,16 +171,27 @@ export function openingFor(i: TechInput, leafW: number, leafH: number): [number,
   return [leafW + a, leafH + b];
 }
 
+/** Centre of the grip above the floor in the drawing. Newer designs measure it from the bottom of the leaf. */
+function drawnGrip(nr: string, grip: number, exec: UitvoeringSlug): number {
+  const fromLeaf: Record<string, number> = { "14": 1000, "15": 506, "16": 858 };
+  return nr in fromLeaf ? fromLeaf[nr] + (exec === "taatsdeur" ? TZ : LZ0) : grip * 1000;
+}
+/** Lange greep starts just above the floor, so its centre is much lower. */
+const gripRange = (design: string): [number, number] => (TECH[design] === "15" ? [510, 900] : [700, 1400]);
+
 export function defaults(design: string, exec: UitvoeringSlug): TechInput {
   const d = techDesign(design), slim = d.slim!;
   const e = d.execs && !d.execs.includes(exec) ? d.execs[0] : exec;
   const base: TechInput = {
     design: d.id, exec: e, width: 0, height: 0, wall: 100, side: "rechts", lights: "geen", topLight: false, leafW: 0, leafH: 0, panels: 3, gap: 220,
-    // The recessed grip of Mik is measured from the bottom of the leaf.
-    species: slim.species[0], glass: slim.glass[0] ?? "helder", gripCentre: slim.grip[0] * 1000 + (TECH[d.id] === "14" ? (e === "taatsdeur" ? TZ : LZ0) : 0),
+    species: slim.species[0], glass: slim.glass[0] ?? "helder", gripCentre: drawnGrip(TECH[d.id], slim.grip[0], e),
   };
   if (e === "roomdivider") [base.width, base.height] = slim.size.roomdivider;
-  else [base.width, base.height] = openingFor(base, ...(slim.size.taatsdeur));
+  else {
+    [base.width, base.height] = openingFor(base, ...slim.size.taatsdeur);
+    // Drawn with a side light on the closing side.
+    if (slim.sideLight) { base.width += slim.sideLight; base.lights = "links"; base.leafW = slim.size.taatsdeur[0]; }
+  }
   return base;
 }
 
@@ -190,7 +202,8 @@ export function change(prev: TechInput, design: string, exec: UitvoeringSlug): T
   if (n.exec === "roomdivider") return keep("height", "gap", ...(techDesign(n.design).slim!.screen === techDesign(prev.design).slim!.screen ? (["width", "panels"] as const) : []));
   // An untouched door moves to the drawn size of the new design; a size someone entered stays.
   const start = defaults(prev.design, prev.exec);
-  if (prev.width !== start.width || prev.height !== start.height || prev.lights !== "geen" || prev.topLight) keep("width", "height", "lights", "topLight", "leafW", "leafH");
+  if (prev.width !== start.width || prev.height !== start.height || prev.topLight || (prev.lights === "geen") !== (start.lights === "geen") || prev.leafW !== start.leafW) keep("width", "height", "lights", "topLight", "leafW", "leafH");
+  else if (n.lights !== "geen") n.lights = prev.side === "links" ? "rechts" : "links";
   keep("wall", "side");
   if (n.design === prev.design) keep("species", "glass", "gripCentre");
   // The leaf may no longer fit next to the light: let it follow the opening again.
@@ -260,7 +273,7 @@ export function check(i: TechInput): Partial<Record<keyof TechInput, string>> {
   };
   if (q.lights !== "geen" && !e.width) range("leafW", q.rangeW);
   if (q.topLight && !e.height) range("leafH", q.rangeH);
-  num("gripCentre", 700, 1400);
+  num("gripCentre", ...gripRange(i.design));
   return e;
 }
 
@@ -387,7 +400,11 @@ const NOTE_CALC = "Laat raamwerk, hoeklassen en beslag narekenen door een constr
 const NOTE_RODS = "Staven met ronde pen Ø16 x 15 mm in boven- en onderregel.";
 const GLASS_WORD: Record<string, string> = {
   "10": "glas in één vlak", "02": "drie glasvelden", "03": "glas in één vlak", "05": "ronde staven voor het glas", "11": "raster van twaalf vakken", "12": "negen vakken", "14": "smalle strook met ingelaten greepvlak en geribbeld paneel",
+  "15": "glas in één vlak met een dunne regel en een greep tot onderaan", "16": "vier vakken met een smalle strook en een verdiept greepvlak",
 };
+
+/** Room dividers have no grip. */
+const DIVIDER_WORD: Record<string, string> = { "14": "smalle strook met geribbeld paneel", "15": "glas in één vlak met een dunne regel", "16": "vier vakken met een smalle strook" };
 
 /** Vlakken: panes as fractions of the glazed area (left, right, bottom, top), and the bars between them. */
 const PANES: Array<[number, number, number, number, GlassId, boolean?]> = [
@@ -507,7 +524,9 @@ class Builder {
     const inner = pivotRail(this.i) ? TR : S, beside: Span | undefined = kind === "zij" ? [w0 + inner, w1 - inner] : undefined;
     if (nr === "12") this.panes(id, group, f, !!o.flip, kind === "zij" ? [SIDE_PANES, SIDE_BARS] : kind === "boven" ? [TOP_PANES, TOP_BARS] : [PANES, BARS], beside);
     else if (nr === "14" && !kind) this.strip(id, group, x0, x1, z0, z1, f, steel);
+    else if (nr === "16" && !kind) this.quarters(id, group, x0, x1, z0, z1, f, steel);
     else this.fill(id, f, fields, gy, yb, kind, beside);
+    if (nr === "15" && !kind) this.thinRail(id, f, z0, z1 - z0);
     if (o.dy) for (const p of this.parts.slice(first)) {
       p.y0 += o.dy; p.y1 += o.dy;
       p.cuts = p.cuts.map((q) => ({ ...q, y0: q.y0 + o.dy!, y1: q.y1 + o.dy! }));
@@ -530,6 +549,11 @@ class Builder {
       }
     }
     if (nr === "11") this.grid(id, [a, z0, c, z1], kind ? Math.max(1, Math.round((c - a) / 290)) : 3, kind === "boven" ? Math.max(1, Math.round((z1 - z0) / 600)) : 4, beside);
+  }
+  /** Lange greep: one thin rail on both sides of the glass. */
+  thinRail(leaf: string, [a, , c]: Rect, bottom: number, height: number) {
+    const z = bottom + Math.min(870, Math.round(height * 0.4));
+    for (const [y0, y1] of [[3, 23], [33, 51]]) this.add("Roeden", "Roede liggend", [a, z, c, z + 22], y0, y1, "h", { leaf });
   }
   rods(w: number) { return Math.max(2, Math.round(w / 105)); }
 
@@ -563,16 +587,28 @@ class Builder {
   }
 
   /** Mik: a strip of 110 mm on the closing side with a ribbed panel, a recessed grip and glass above it. */
-  strip(leaf: string, group: string, x0: number, x1: number, z0: number, z1: number, [A, u, c, v]: Rect, steel: "koker" | "taats" | "schuif") {
-    const C = A + 110, m = C + S, w = 10, k = C + S / 2 - 7.5, first = this.parts.length, firstGlass = this.glass.length, divider = this.i.exec === "roomdivider";
-    const g0 = divider ? 1125 : this.i.gripCentre - 145, g1 = divider ? 1145 : this.i.gripCentre + 145, glass = this.i.glass, o = { leaf };
-    const tube: Rect = [k, z0 + (steel === "taats" ? UH : steel === "schuif" ? 26 : ST1), k + 15, z1 - (steel === "taats" ? UH : ST1)], core: Cut = { r: [k, u - 20, k + 15, v + 20], y0: SY[0], y1: SY[1] };
-    const rebates: Cut[] = [{ r: [C - 1, u - 1, C + w, v + 1], y0: 22, y1: LT + 1 }, { r: [m - w, u - 1, m + 1, v + 1], y0: 22, y1: LT + 1 }];
-    // Halves around the steel tube; the rails are notched for it too.
-    this.add(group, "Tussenstijl 42 mm, voorzijde", [C, u, m, v], 0, 27, "v", { ...o, cuts: [core, ...rebates] });
-    this.add(group, "Tussenstijl 42 mm, achterzijde", [C, u, m, v], 27, LT, "v", { ...o, cuts: [core, ...rebates] });
+  /** Middle stile in two halves around a steel tube; the rails of the leaf are notched for it. */
+  middleStile(leaf: string, group: string, [C, u, m, v]: Rect, z0: number, z1: number, steel: "koker" | "taats" | "schuif", rebates: Cut[]): Rect {
+    const k = C + S / 2 - 7.5, core: Cut = { r: [k, u - 20, k + 15, v + 20], y0: SY[0], y1: SY[1] };
+    const tube: Rect = [k, z0 + (steel === "taats" ? UH : steel === "schuif" ? 26 : ST1), k + 15, z1 - (steel === "taats" ? UH : ST1)];
+    this.add(group, "Tussenstijl 42 mm, voorzijde", [C, u, m, v], 0, 27, "v", { leaf, cuts: [core, ...rebates] });
+    this.add(group, "Tussenstijl 42 mm, achterzijde", [C, u, m, v], 27, LT, "v", { leaf, cuts: [core, ...rebates] });
     for (const p of this.parts) if (p.leaf === leaf && p.group === group && p.dir === "h" && p.name.startsWith("Regel")) p.cuts.push({ r: tube, y0: SY[0], y1: SY[1] });
-    this.add("Staal", "Koker 30 x 15 x 2 staand", tube, SY[0], SY[1], "v", { ...o, mat: "staal", tube: true, rho: TUBE });
+    this.add("Staal", "Koker 30 x 15 x 2 staand", tube, SY[0], SY[1], "v", { leaf, mat: "staal", tube: true, rho: TUBE });
+    return tube;
+  }
+  /** Room divider panels have the closing side on the right, as in the configurator. */
+  turn(leaf: string, mid: number, first: number, firstGlass: number, tube: Rect) {
+    const X = (r: Rect): Rect => [mid - r[2], r[1], mid - r[0], r[3]];
+    for (const p of this.parts.slice(first)) { p.r = X(p.r); p.cuts = p.cuts.map((q) => ({ ...q, r: X(q.r) })); }
+    for (const p of this.parts.slice(0, first)) if (p.leaf === leaf) p.cuts = p.cuts.map((q) => (q.r === tube ? { ...q, r: X(q.r) } : q));
+    for (const q of this.glass.slice(firstGlass)) q.r = X(q.r);
+  }
+  strip(leaf: string, group: string, x0: number, x1: number, z0: number, z1: number, [A, u, c, v]: Rect, steel: "koker" | "taats" | "schuif") {
+    const C = A + 110, m = C + S, w = 10, first = this.parts.length, firstGlass = this.glass.length, divider = this.i.exec === "roomdivider";
+    const g0 = divider ? 1125 : this.i.gripCentre - 145, g1 = divider ? 1145 : this.i.gripCentre + 145, glass = this.i.glass, o = { leaf };
+    const rebates: Cut[] = [{ r: [C - 1, u - 1, C + w, v + 1], y0: 22, y1: LT + 1 }, { r: [m - w, u - 1, m + 1, v + 1], y0: 22, y1: LT + 1 }];
+    const tube = this.middleStile(leaf, group, [C, u, m, v], z0, z1, steel, rebates);
     const bead = (r: Rect, dir: "v" | "h") => this.add("Glaslatten", "Glaslat achterzijde", r, 33, LT, dir, o);
     bead([A - SP, u - SP, A, v + SP], "v"); bead([C, u, C + w, v], "v"); bead([A, u - SP, C, u], "h"); bead([A, v, C, v + SP], "h");
     bead([m - w, u, m, v], "v"); bead([c, u - SP, c + SP, v + SP], "v"); bead([m, u - SP, c, u], "h"); bead([m, v, c, v + SP], "h");
@@ -588,17 +624,39 @@ class Builder {
       this.add("Strook", "Greepvlak, 16 mm verdiept", [A - 9, g0 + 20, C + 8, g1 - 20], 16, 38, "v", { ...o, cuts: tongue(g0 + 20, g1 - 20, false, 15) });
     }
     this.glass.push({ r: [A - 9, g1, C + 7, v + 9], glass, across: false, leaf, y: 24 }, { r: [m - 7, u - 9, c + 9, v + 9], glass, across: false, leaf, y: 24 });
-    if (!divider) return;
-    // Room divider panels have the strip on the right, as in the configurator.
-    const X = (r: Rect): Rect => [x0 + x1 - r[2], r[1], x0 + x1 - r[0], r[3]];
-    for (const p of this.parts.slice(first)) { p.r = X(p.r); p.cuts = p.cuts.map((q) => ({ ...q, r: X(q.r) })); }
-    for (const p of this.parts.slice(0, first)) if (p.leaf === leaf) p.cuts = p.cuts.map((q) => (q.r === tube ? { ...q, r: X(q.r) } : q));
-    for (const q of this.glass.slice(firstGlass)) q.r = X(q.r);
+    if (divider) this.turn(leaf, x0 + x1, first, firstGlass, tube);
+  }
+
+  /** Smalle strook: a strip of glass on the hinge side, two rails and a recessed grip between them on the closing side. */
+  quarters(leaf: string, group: string, x0: number, x1: number, z0: number, z1: number, [A, u, c, v]: Rect, steel: "koker" | "taats" | "schuif") {
+    const first = this.parts.length, firstGlass = this.glass.length, divider = this.i.exec === "roomdivider", glass = this.i.glass, o = { leaf };
+    const m1 = c - 160, m0 = m1 - S, mid = divider ? z0 + 858 : this.i.gripCentre, a1 = mid - 137, b1 = mid - 105, a2 = mid + 105, b2 = mid + 137;
+    const g1 = A + (divider ? 0 : 62), g2 = g1 + (divider ? 0 : 20), cells: Cut[] = [];
+    // The last four say which sides are against the frame of the leaf: left, bottom, right, top.
+    for (const [l, b, r, t, L, B, R, T] of [
+      [m1, u, c, v, 0, 1, 1, 1], [A, b2, m0, v, 1, 0, 0, 1], [A, u, m0, a1, 1, 1, 0, 0], [g2, b1, m0, a2, divider ? 1 : 0, 0, 0, 0],
+    ]) {
+      const out = (i: number, e: number): Rect => [l - (L ? e : i), b - (B ? e : i), r + (R ? e : i), t + (T ? e : i)];
+      this.glass.push({ r: out(7, 9), glass, across: false, leaf, y: 24 });
+      this.beads(out(10, SP), 33, leaf, 10);
+      cells.push({ r: out(10, SP), y0: 22, y1: LT + 1 });
+    }
+    const rebates = (r: Rect) => cells.filter((q) => inter(q.r, r)), stile: Rect = [m0, u, m1, v];
+    const tube = this.middleStile(leaf, group, stile, z0, z1, steel, rebates(stile));
+    const niche: Rect = [A - 9, b1 - 8, g1 + 8, a2 + 8], groove: Cut[] = divider ? [] : [{ r: niche, y0: 16, y1: 38 }];
+    for (const [a, b] of [[a1, b1], [a2, b2]] as const) {
+      const r: Rect = [A, a, m0, b];
+      this.add(group, "Tussenregel met sponningen", r, 0, LT, "h", { ...o, pen: 15, cuts: [...rebates(r), ...groove] });
+    }
+    if (divider) { this.turn(leaf, x0 + x1, first, firstGlass, tube); return; }
+    const post: Rect = [g1, b1, g2, a2];
+    this.add("Greepvlak", "Staander naast greepvlak", post, 0, LT, "v", { ...o, pen: 8, cuts: [...rebates(post), ...groove] });
+    this.add("Greepvlak", "Greepvlak, 16 mm verdiept", niche, 16, 38, "v", { ...o, cuts: [{ r: [A - 10, b1 - 9, A, a2 + 9], y0: 15, y1: 22 }] });
   }
 
   /** Solid grip on both faces; `edge` is the closing edge of the leaf, `dir` points into the leaf. */
   grip(leaf: string, edge: number, dir: 1 | -1) {
-    if (this.nr === "14") return;
+    if (this.nr === "14" || this.nr === "16") return;
     const slim = techDesign(this.i.design).slim!, half = slim.grip[1] * 500, z0 = this.i.gripCentre - half, z1 = this.i.gripCentre + half;
     const X = (u: number) => edge + dir * u, span = (u: number, v: number): Span => (dir > 0 ? [X(u), X(v)] : [X(v), X(u)]);
     if (slim.flatGrip) {
@@ -631,7 +689,7 @@ export function buildDoor(i: TechInput): Door {
   };
   const execName = { draaideur: "draaideur", taatsdeur: "taatsdeur", schuifdeur: "schuifdeur", roomdivider: "roomdivider" }[i.exec];
   d.title = `${design.name}, ${execName}${[VL || VR ? "zijlicht" : "", UP ? "bovenlicht" : ""].filter(Boolean).join(" en ").replace(/^(?=.)/, " met ")}`;
-  d.sub = nr === "13" ? `Latten van 30 mm met een smalle groef, massief ${wood.name}` : `${GLASS_WORD[nr]}, ${S} mm zichtbaar ${wood.name}`;
+  d.sub = nr === "13" ? `Latten van 30 mm met een smalle groef, massief ${wood.name}` : `${(i.exec === "roomdivider" && DIVIDER_WORD[nr]) || GLASS_WORD[nr]}, ${S} mm zichtbaar ${wood.name}`;
   const weldNotes = [
     "Stalen kokers in de hoeken gelast tot een gesloten raamwerk. Hout eromheen met elastische lijm.",
     "Hout op de hoeken met deuvels verlijmd. De sterkte zit in het staal en het glas.",
@@ -642,6 +700,11 @@ export function buildDoor(i: TechInput): Door {
   if (nr === "11" || i.species === "wenge") own.push("Wengé: herkomst en legaliteit laten aantonen door de leverancier (EUDR).");
   if (nr === "14") {
     own.push("Tussenstijl uit twee helften, elastisch verlijmd om de koker.", "Geribbeld paneel en greepvlak met een veer in de sponning, zonder lijm: het hout kan werken.");
+  }
+  if (nr === "15") own.push("Dunne regel van 22 mm aan beide zijden op één doorlopende ruit, in lijn.", ...(i.exec === "roomdivider" ? [] : ["Greep van 988 mm, aan beide zijden, in het staal van de stijl geschroefd."]));
+  if (nr === "16") {
+    own.push("Tussenstijl uit twee helften, elastisch verlijmd om de koker. Tussenregels met pen-en-gat.");
+    if (i.exec !== "roomdivider") own.push("Greepvlak met een veer rondom, zonder lijm: het hout kan werken.");
   }
   if (nr === "12") own.push("Tussenstijlen 32 mm, elk vak een eigen ruit. Glasmaten per vak in de stuklijst.");
   const fact = (k: string, v: string) => d.facts.push([k, v]);
@@ -785,7 +848,7 @@ export function buildDoor(i: TechInput): Door {
     fact("Speling", `${TZ} mm onder, ${TTOP} mm boven, 4 en 8 mm opzij`);
   } else {
     // The lights stand in the opening; the leaf overlaps them the way it overlaps the wall.
-    const W = i.width, H = i.height, x = VL - 10, e = x + LW, z1 = LZ0 + HB, xr = W - VR, zt = H - UP, travel = LW - (nr === "14" ? 95 : slim.flatGrip ? 130 : 95);
+    const W = i.width, H = i.height, x = VL - 10, e = x + LW, z1 = LZ0 + HB, xr = W - VR, zt = H - UP, travel = LW - (nr === "14" || nr === "16" ? 95 : slim.flatGrip ? 130 : 95);
     d.wy = [64, 64 + i.wall]; d.top = z1 + 83;
     b.leaf("1", x, e, LZ0, z1, { steel: "schuif", flip: mirrored });
     b.grip("1", x, 1);
@@ -838,11 +901,25 @@ export function buildDoor(i: TechInput): Door {
   }
 
   if (nr === "05" && i.exec === "draaideur") d.details.splice(2, 0, { t: "H", box: [d.vx - 60, -20, d.vx + 60, 74], name: "Staaf voor het glas" });
-  if (nr === "14") {
+  if (nr === "15") {
+    const rail = b.parts.find((p) => p.leaf === b.leaves[0].id && p.name === "Roede liggend")!.r;
+    d.details.splice(2, 0, { t: "V", box: [-30, rail[1] - 35, 85, rail[3] + 38], name: "Dunne regel" });
+  }
+  if (nr === "14" || nr === "16") {
     const m = b.parts.find((p) => p.name.startsWith("Tussenstijl 42 mm"))!.r;
     d.details.splice(1, 0, { t: "H", box: [m[0] - 25, -20, m[2] + 30, 74], name: "Tussenstijl" });
     d.hDetail.push([m[0], m[2]]);
     d.vx = i.exec === "roomdivider" ? (b.leaves[0].r[0] + S + m[0]) / 2 : (m[2] + b.leaves[0].r[2] - S) / 2;
+    if (nr === "16") {
+      // Section through the two rails, next to the recessed grip.
+      const rail = b.parts.filter((p) => p.name === "Tussenregel met sponningen")[1].r, post = b.parts.find((p) => p.name.startsWith("Staander"))?.r;
+      d.vx = ((post?.[2] ?? rail[0]) + rail[2]) / 2;
+      d.details.splice(2, 0, { t: "V", box: [-25, rail[1] - 40, 80, rail[3] + 40], name: "Tussenregel" });
+      if (post) {
+        d.details[0].box[2] = Math.max(d.details[0].box[2], post[2] + 25);
+        d.hDetail.push([b.leaves[0].r[0] + S, post[2]]);
+      }
+    }
   }
 
   // Keep the horizontal section clear of horizontal bars.
@@ -858,6 +935,9 @@ export function buildDoor(i: TechInput): Door {
   if (nr !== "13") {
     // A sliding leaf hangs in front of the side lights, so it gets its own row.
     d.hd[0] = spans(along(d.hz, (p) => i.exec !== "schuifdeur" || p.leaf === "1"));
+    // The recessed grip and its post count as one size.
+    const post = b.parts.find((p) => p.name.startsWith("Staander"))?.r;
+    if (post) d.hd[0] = spans([...d.hd[0].flat(), post[2]]);
     const chain = nr === "14" ? stripChain(b, i.exec === "roomdivider") : [];
     d.vd = [chain.length ? spans([...chain, ...upright(d.vx).filter((z) => z > lz1)]) : spans(upright(d.vx)), [[lz0, lz1], ...b.leaves.filter((l) => l.id === "B").map((l): Span => [l.r[1], l.r[3]])], [[0, d.H]]];
     if (i.exec === "roomdivider") d.vd = d.vd.slice(0, 1).concat([[[0, d.H]]]);
@@ -978,7 +1058,7 @@ function mirror(d: Door) {
 // ---------- lists ----------
 
 export type PartRow = { group: string; name: string; n: number; l: number; b: number; t: number };
-const ORDER = ["Deurblad", "Paneel", "Strook", "Zijlicht", "Bovenlicht", "Staal", "Staven", "Roeden", "Beslag in hout", "Kozijn", "Glaslatten", "Koof", "Beslag"];
+const ORDER = ["Deurblad", "Paneel", "Strook", "Greepvlak", "Zijlicht", "Bovenlicht", "Staal", "Staven", "Roeden", "Beslag in hout", "Kozijn", "Glaslatten", "Koof", "Beslag"];
 export function partList(d: Door): PartRow[] {
   const rows = new Map<string, PartRow>();
   for (const p of d.parts) {
