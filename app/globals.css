@@ -295,3 +295,9 @@ details > summary::-webkit-details-marker {
     scroll-behavior: auto !important;
   }
 }
+
+/* Pages that are exactly one screen (the configurator): the page itself never scrolls or bounces. */
+html:has([data-fixed-screen]) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}

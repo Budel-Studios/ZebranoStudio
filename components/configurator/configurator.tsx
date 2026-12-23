@@ -358,7 +358,7 @@ export function Configurator({ initial }: { initial: Partial<ConfigState> | null
   ];
 
   return (
-    <section className="relative h-dvh overflow-hidden px-3 pb-3 pt-[76px] sm:px-4 sm:pb-4 sm:pt-[84px]">
+    <section data-fixed-screen className="relative h-screen overflow-hidden supports-[height:100dvh]:h-dvh px-3 pb-3 pt-[76px] sm:px-4 sm:pb-4 sm:pt-[84px]">
       <h1 className="sr-only">Stel je deur samen in 3D</h1>
       <div className="mx-auto grid h-full max-w-[1600px] grid-rows-[minmax(0,42fr)_minmax(0,58fr)] gap-3 max-lg:landscape:grid-cols-2 max-lg:landscape:grid-rows-1 lg:grid-cols-[minmax(0,1fr)_minmax(380px,460px)] lg:grid-rows-1">
         {/* 3D view */}
