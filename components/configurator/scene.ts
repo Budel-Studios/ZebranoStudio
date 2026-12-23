@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import {
-  byId, fitPhoto, getDesign, getPhotoRoom, GLASS, layout, lightRegions, METALS, ROOMS, RULES, SHEENS, SLIM_DIVIDER,
+  archRing, byId, fitPhoto, getDesign, getPhotoRoom, GLASS, isArched, layout, lightRegions, METALS, ROOMS, RULES, SHEENS, SLIM_DIVIDER,
   type ConfigState, type GlassId, type PhotoRoom, type Region, type Room,
 } from "@/data/configurator";
 import {
@@ -372,6 +372,20 @@ export class ConfiguratorScene {
     return mesh;
   }
 
+  /** Shaped part from its outline (metres), with the grain turned by `turn` degrees from vertical. */
+  private extrude(path: Array<[number, number]>, d: number, m: THREE.Material, z: number, turn = 0) {
+    const g = this.track(new THREE.ExtrudeGeometry(new THREE.Shape(path.map(([x, y]) => new THREE.Vector2(x, y))), { depth: d, bevelEnabled: false }));
+    const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv as THREE.BufferAttribute, a = (turn * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
+    for (let i = 0; i < p.count; i++) {
+      const u = p.getX(i) * c + p.getY(i) * s, v = p.getY(i) * c - p.getX(i) * s;
+      uv.setXY(i, Math.abs(n.getZ(i)) > 0.5 ? u : p.getZ(i), v);
+    }
+    const mesh = new THREE.Mesh(g, m);
+    mesh.position.z = z - d / 2;
+    mesh.castShadow = mesh.receiveShadow = true;
+    return mesh;
+  }
+
   private cyl(rt: number, rb: number, h: number, m: THREE.Material, x: number, y: number, z: number, seg = 32) {
     const mesh = new THREE.Mesh(this.track(new THREE.CylinderGeometry(rt, rb, h, seg)), m);
     mesh.position.set(x, y, z);
@@ -393,15 +407,17 @@ export class ConfiguratorScene {
   /** One leaf: x 0..w, y 0..h, centred on z = 0, handle on the right. */
   private leaf(w: number, h: number, opts: { uo?: number; handle?: boolean; regions?: Region[] } = {}) {
     const d = getDesign(this.s!.design), T = d.leafT, g = new THREE.Group();
-    for (const r of opts.regions ?? d.regions(w, h, this.s!.exec)) {
+    for (const r of opts.regions ?? d.regions(w, h, this.s!.exec, isArched(this.s!))) {
       const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
-      if (r.k === "wood") g.add(this.box(r.w, r.h, r.t ?? T, this.wood(r.rail), cx, cy, 0, [cx - w / 2 + (opts.uo ?? 0), cy - h / 2]));
+      if (r.k === "wood" && r.path) g.add(this.extrude(r.path, r.t ?? T, this.wood(), 0, r.turn));
+      else if (r.k === "wood") g.add(this.box(r.w, r.h, r.t ?? T, this.wood(r.rail), cx, cy, 0, [cx - w / 2 + (opts.uo ?? 0), cy - h / 2]));
       else if (r.k === "metal") g.add(this.box(r.w, r.h, T, this.metal(), cx, cy, 0, null));
       else if (r.k === "inlay") g.add(this.box(r.w, r.h, T + 0.002, this.metal(), cx, cy, 0, null));
       else if (r.k === "rod") g.add(this.cyl(r.w / 2, r.w / 2, r.h, this.wood(), cx, cy, T / 2 - 0.003 - r.w / 2, 24));
       else {
         const own = !d.slim?.mixed || this.s!.glass === "mix";
-        const m = this.box(r.w, r.h, 0.01, this.glass(own ? r.glass : undefined, own && r.across), cx, cy, d.slim ? T / 2 - d.slim.glassY : 0, [0, 0]);
+        const gm = this.glass(own ? r.glass : undefined, own && r.across), z = d.slim ? T / 2 - d.slim.glassY : 0;
+        const m = r.path ? this.extrude(r.path, 0.01, gm, z) : this.box(r.w, r.h, 0.01, gm, cx, cy, z, [0, 0]);
         m.castShadow = false;
         m.renderOrder = 2;
         g.add(m);
@@ -459,7 +475,7 @@ export class ConfiguratorScene {
    * W × H is the opening in the wall (for a divider its total size). layout()
    * divides it into the leaf, the side lights and the top light.
    */
-  private buildDoor(wall: (openW: number, openH: number) => void, W: number, H: number, inPhoto = false) {
+  private buildDoor(wall: (openW: number, openH: number, arched?: boolean) => void, W: number, H: number, inPhoto = false) {
     const s = this.s!, d = getDesign(s.design), T = d.leafT, M = this.metal();
     const G = this.doorGroup, R = this.roomGroup;
     const mirror = (o: THREE.Object3D) => (o.scale.x = -1);
@@ -482,7 +498,8 @@ export class ConfiguratorScene {
       const fw = this.frameWidth(), framed = fw > 0.01, hinged = s.exec === "draaideur", bare = s.frame === "geen";
       // Around a frame there is 10 mm of fitting space, finished off in the wall.
       const play = bare ? 0 : 0.01, oW = W - 2 * play, oH = H - play;
-      wall(oW, oH);
+      const arched = isArched(s);
+      wall(oW, oH, arched);
       if (framed) {
         const steel = s.frame === "staal" || !d.hasWood, fm = steel ? M : this.wood(), fd = 0.16, uv = steel ? null : ([0, 0] as [number, number]);
         const iw = oW - 2 * fw, ih = oH - fw;
@@ -495,9 +512,16 @@ export class ConfiguratorScene {
             this.box(2 * w2, width, depth, rail, 0, top + width / 2, 0, uv),
           );
         };
+        // The same frame with a round top, see isArched().
+        const round = (inner: number, width: number, depth: number) => {
+          const r = iw / 2 + inner, y = oH - oW / 2;
+          for (const x of [-r - width / 2, r + width / 2]) R.add(this.box(width, y, depth, fm, x, y / 2, 0, uv));
+          for (const q of archRing(0, y, r, r + width)) R.add(this.extrude(q.path!, depth, fm, 0, q.turn));
+        };
+        const post = arched ? round : jamb;
         const step = (d.slim?.frame ?? 0) > 0.03 ? 0.018 : 0;
-        if (step) jamb(0, step, fd - 0.016);
-        jamb(step, fw - step, fd);
+        if (step) post(0, step, fd - 0.016);
+        post(step, fw - step, fd);
       }
       const across = lw + left + right, x0 = -across / 2, y0 = bare ? 0.011 : 0.008, xl = x0 + left;
       lights(x0, y0, across, lh, 0);
@@ -509,7 +533,7 @@ export class ConfiguratorScene {
         piv.position.set(onLeft ? xl : xl + lw, 0, T / 2);
         leaf.position.z = -T / 2;
         if (framed)
-          for (const y of [0.22, lh / 2 + 0.2, lh - 0.22]) R.add(this.cyl(0.008, 0.008, 0.11, M, onLeft ? xl - 0.002 : xl + lw + 0.002, y, T / 2 + 0.004, 16));
+          for (const y of arched ? [0.22, (lh - lw / 2) / 2 + 0.1, lh - lw / 2 - 0.08] : [0.22, lh / 2 + 0.2, lh - 0.22]) R.add(this.cyl(0.008, 0.008, 0.11, M, onLeft ? xl - 0.002 : xl + lw + 0.002, y, T / 2 + 0.004, 16));
         this.anim.push((t) => (piv.rotation.y = (onLeft ? -1 : 1) * t * 1.5));
       } else {
         const a = RULES.taatsAs, off = d.slim ? 0.07 : Math.min(a.max, Math.max(a.min, lw * a.fractie));
@@ -667,10 +691,18 @@ export class ConfiguratorScene {
     skirting(half - 0.007, depth / 2, depth, false);
 
     // the door wall with its opening (not for a room divider: that stands free in the room)
-    const wall = (openW: number, openH: number) => {
+    const wall = (openW: number, openH: number, arched = false) => {
       const l = half - openW / 2;
       R.add(this.box(l, wallH, wallT, wm, -openW / 2 - l / 2, wallH / 2, 0), this.box(l, wallH, wallT, wm, openW / 2 + l / 2, wallH / 2, 0));
       if (openH < wallH) R.add(this.box(openW, wallH - openH, wallT, wm, 0, openH + (wallH - openH) / 2, 0));
+      if (arched) {
+        // The two corners next to a round opening.
+        const r = openW / 2, y = openH - r;
+        for (const k of [-1, 1]) {
+          const arc = Array.from({ length: 33 }, (_, i): [number, number] => { const a = (i * Math.PI) / 64; return [k * r * Math.cos(a), y + r * Math.sin(a)]; });
+          R.add(this.extrude([[k * r, openH], ...arc], wallT, wm, 0));
+        }
+      }
       skirting(-openW / 2 - l / 2, wallT / 2 + 0.007, l, true);
       skirting(openW / 2 + l / 2, wallT / 2 + 0.007, l, true);
       if (room.wainscot) this.wainscot(openW, half);

@@ -9,7 +9,7 @@ import { button } from "@/components/ui/button";
 import {
   configCode, defaultSize, designDefaults, DESIGNS, drawnLight, EXECS, execsFor, encodeState, FINISHES, fitPhoto, framesFor, freeSide, getDesign, getPhotoRoom, GLASS,
   glassFor, GRAINS, handlesFor, layout, lightRegions, limits, panelRange, METALS, nameOf,
-  normalize, OPEN_QUESTIONS, PATTERNS, photoRoomsFor, RELIEFS, ROOMS, RULES, SHEENS, showsMetal, speciesFor, summaryRows, visibleSteps, woodName,
+  isArched, normalize, OPEN_QUESTIONS, PATTERNS, photoRoomsFor, RELIEFS, ROOMS, RULES, SHEENS, showsMetal, speciesFor, summaryRows, visibleSteps, woodName,
   type ConfigState, type Design, type Option, type PhotoRoom, type Region,
 } from "@/data/configurator";
 import { woodBase, woodCanvas, type WoodOpts } from "@/components/configurator/textures";
@@ -79,12 +79,21 @@ const partFill = (d: Design, s: ConfigState) => {
   return (r: Region) => ({ fill: r.k === "wood" || r.k === "rod" ? c : r.k === "glass" ? "#cfdcd8" : "var(--color-foreground)", fillOpacity: r.k === "glass" ? 0.75 : 1 });
 };
 
+const outline = (p: Array<[number, number]>) => `M${p.map((q) => q.join(" ")).join("L")}Z`;
+/** Outline of a leaf with a round top, y upwards. */
+const archPath = (w: number, h: number) => `M0 0H${w}V${h - w / 2}A${w / 2} ${w / 2} 0 0 1 0 ${h - w / 2}Z`;
+/** The parts of a leaf, y upwards. */
+const drawParts = (regions: Region[], fill: ReturnType<typeof partFill>) =>
+  regions.map((p, i) => (p.path ? <path key={i} d={outline(p.path)} {...fill(p)} /> : <rect key={i} x={p.x} y={p.y} width={p.w} height={p.h} {...fill(p)} />));
+
 function DesignDrawing({ d, s }: { d: Design; s: ConfigState }) {
   const w = 0.9, h = 2.3, fill = partFill(d, s);
   return (
     <svg viewBox={`-0.05 -0.05 ${w + 0.1} ${h + 0.1}`} className="h-[150px] w-[76px]" aria-hidden>
-      {d.regions(w, h).map((r, i) => <rect key={i} x={r.x} y={h - r.y - r.h} width={r.w} height={r.h} {...fill(r)} />)}
-      <rect x={0} y={0} width={w} height={h} fill="none" stroke="var(--color-foreground)" strokeWidth={0.008} />
+      <g transform={`translate(0 ${h}) scale(1 -1)`}>
+        {drawParts(d.regions(w, h, undefined, d.arched), fill)}
+        <path d={d.arched ? archPath(w, h) : `M0 0H${w}V${h}H0Z`} fill="none" stroke="var(--color-foreground)" strokeWidth={0.008} />
+      </g>
     </svg>
   );
 }
@@ -93,11 +102,11 @@ function DesignDrawing({ d, s }: { d: Design; s: ConfigState }) {
 function OpeningDrawing({ s }: { s: ConfigState }) {
   const d = getDesign(s.design), q = layout(s), fill = partFill(d, s), W = s.width / 1000, H = s.height / 1000;
   const lw = q.leafW / 1000, lh = q.leafH / 1000, l = q.left / 1000, r = q.right / 1000, up = q.top / 1000;
-  const x0 = (W - lw - l - r) / 2, f = Math.max(W, H) * 0.045, y1 = H + f * 1.5, ink = "var(--color-foreground)";
-  const part = (key: string, x: number, y: number, w: number, h: number, regions: Region[], flip = false) => (
+  const arched = isArched(s), x0 = (W - lw - l - r) / 2, f = Math.max(W, H) * 0.045, y1 = H + f * 1.5, ink = "var(--color-foreground)";
+  const part = (key: string, x: number, y: number, w: number, h: number, regions: Region[], flip = false, arched = false) => (
     <g key={key} transform={`translate(${flip ? x + w : x} ${H - y}) scale(${flip ? -1 : 1} -1)`}>
-      {regions.map((p, i) => <rect key={i} x={p.x} y={p.y} width={p.w} height={p.h} {...fill(p)} />)}
-      <rect width={w} height={h} fill="none" stroke={ink} strokeWidth={f * 0.1} />
+      {drawParts(regions, fill)}
+      <path d={arched ? archPath(w, h) : `M0 0H${w}V${h}H0Z`} fill="none" stroke={ink} strokeWidth={f * 0.1} />
     </g>
   );
   const moves = s.exec === "draaideur" ? s.hinge : s.exec === "taatsdeur" ? s.pivot : s.slide;
@@ -118,12 +127,12 @@ function OpeningDrawing({ s }: { s: ConfigState }) {
   return (
     <svg viewBox={`${-f * 4.6} ${-f} ${W + f * 5.6} ${H + f * 7.4}`} className="mb-7 h-[270px] w-full rounded-sm border bg-card p-3" role="img"
       aria-label={`Opening van ${s.width} bij ${s.height} mm, deurblad ${Math.round(q.leafW)} bij ${Math.round(q.leafH)} mm${extra ? `, ${extra}` : ""}.`}>
-      <rect x={0} y={0} width={W} height={H} fill="var(--color-sand)" />
+      {arched ? <path d={archPath(W, H)} transform={`translate(0 ${H}) scale(1 -1)`} fill="var(--color-sand)" /> : <rect x={0} y={0} width={W} height={H} fill="var(--color-sand)" />}
       {l > 0 && part("l", x0, 0, l, lh, lightRegions(d, "zij", l, lh, s.exec), true)}
       {r > 0 && part("r", x0 + l + lw, 0, r, lh, lightRegions(d, "zij", r, lh, s.exec))}
       {up > 0 && part("t", x0, lh, l + lw + r, up, lightRegions(d, "boven", l + lw + r, up, s.exec))}
-      {part("d", x0 + l, 0, lw, lh, d.regions(lw, lh, s.exec), moves === "rechts")}
-      <path d={`M0 ${H}V0H${W}V${H}`} fill="none" stroke={ink} strokeWidth={f * 0.22} />
+      {part("d", x0 + l, 0, lw, lh, d.regions(lw, lh, s.exec, arched), moves === "rechts", arched)}
+      <path d={arched ? `M0 ${H}V${W / 2}A${W / 2} ${W / 2} 0 0 1 ${W} ${W / 2}V${H}` : `M0 ${H}V0H${W}V${H}`} fill="none" stroke={ink} strokeWidth={f * 0.22} />
       {(l > 0 || r > 0) && (
         <>
           {l > 0 && size(x0, x0 + l, y1, q.left)}
@@ -162,8 +171,38 @@ function Range({ k, label, lim: exact, s, set, value }: {
   );
 }
 
+/**
+ * A round opening in the photo: fill the two corners next to the arch with the
+ * colour of the wall beside and above them, so no edge of the old opening shows.
+ */
+function fillCorners(ctx: CanvasRenderingContext2D, fit: PhotoRoom) {
+  const edge = 6, n = 5, x0 = Math.round(fit.x0) - edge, y0 = Math.round(fit.y0) - edge, w = Math.round(fit.x1) + edge - x0, half = (fit.x1 - fit.x0) / 2, h = Math.ceil(half) + edge;
+  const r = half - (0.01 * (fit.y1 - fit.y0)) / fit.openH, cx = (fit.x0 + fit.x1) / 2, cy = fit.y0 + half;
+  const area = ctx.getImageData(x0 - n, y0 - n, w + 2 * n, h + n), px = area.data, W = area.width;
+  /** Mean colour of a small block of wall; read before anything is filled in. */
+  const mean = (x: number, y: number, bw: number, bh: number) => {
+    const c = [0, 0, 0];
+    let t = 0;
+    for (let v = Math.max(0, y); v < Math.min(area.height, y + bh); v++)
+      for (let u = Math.max(0, x); u < Math.min(W, x + bw); u++, t++) for (let q = 0; q < 3; q++) c[q] += px[(v * W + u) * 4 + q];
+    return c.map((q) => q / t);
+  };
+  const left = Array.from({ length: h }, (_, y) => mean(0, y + n - 6, n, 13)), right = Array.from({ length: h }, (_, y) => mean(W - n, y + n - 6, n, 13));
+  const above = Array.from({ length: w }, (_, x) => mean(x + n - 6, 0, 13, n));
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const out = Math.hypot(x0 + x + 0.5 - cx, y0 + y + 0.5 - cy) - r;
+      if (out <= 0 || y0 + y > cy) continue;
+      const near = Math.min(x, w - 1 - x) + 1, side = (y + 1) / (near + y + 1), beside = x < w / 2 ? left[y] : right[y], at = ((y + n) * W + x + n) * 4;
+      // A little grain, like the plaster around it.
+      const grain = (((x * 7919 + y * 104729) % 97) / 97 - 0.5) * 3;
+      for (let q = 0; q < 3; q++) px[at + q] = beside[q] * side + above[x][q] * (1 - side) + grain;
+    }
+  ctx.putImageData(area, x0 - n, y0 - n);
+}
+
 /** The photo with its opening at the visitor's width (see fitPhoto): walls keep their size, the view through the opening scales. */
-function PhotoBackdrop({ base, fit }: { base: PhotoRoom; fit: PhotoRoom }) {
+function PhotoBackdrop({ base, fit, arched }: { base: PhotoRoom; fit: PhotoRoom; arched: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     let alive = true;
@@ -177,12 +216,13 @@ function PhotoBackdrop({ base, fit }: { base: PhotoRoom; fit: PhotoRoom }) {
       ctx.drawImage(img, 0, 0, x0, h, 0, 0, x0, h);
       ctx.drawImage(img, x0, 0, x1 - x0, h, x0, 0, fit.x1 - x0, h);
       ctx.drawImage(img, x1, 0, w - x1, h, fit.x1, 0, w - x1, h);
+      if (arched) fillCorners(ctx, fit);
     };
     img.src = base.src;
     return () => {
       alive = false;
     };
-  }, [base, fit]);
+  }, [base, fit, arched]);
   return <canvas ref={ref} role="img" aria-label={`Ruimte: ${base.sub.toLowerCase()}`} className="absolute inset-0 size-full select-none" />;
 }
 
@@ -212,7 +252,9 @@ export function Configurator({ initial }: { initial: Partial<ConfigState> | null
         // One continuous screen has a single panel; other dividers start at the drawn three.
         if (d.slim?.screen) next.panels = 3;
         // Coming from a design with only one uitvoering: back to the pivot door every design starts with.
-        if (getDesign(prev.design).execs && !p.exec) next.exec = "taatsdeur";
+        if ((getDesign(prev.design).execs || getDesign(prev.design).start) && !p.exec) next.exec = "taatsdeur";
+        // Merle is drawn as a hinged door with a round top.
+        if (getDesign(p.design).start && !p.exec) next.exec = getDesign(p.design).start!;
       }
       // Next to the current rules, e.g. a design that only exists as a room divider.
       const exec = normalize(next).exec, was = prev.exec === "roomdivider", is = exec === "roomdivider";
@@ -322,7 +364,7 @@ export function Configurator({ initial }: { initial: Partial<ConfigState> | null
           )}
           <div ref={frameRef} className="absolute inset-0" style={frameStyle}>
             {photo && (
-              <PhotoBackdrop base={room!} fit={photo} />
+              <PhotoBackdrop base={room!} fit={photo} arched={isArched(s)} />
             )}
             <canvas ref={canvasRef} className={cn("absolute inset-0 size-full", room3d && "cursor-grab touch-pan-y active:cursor-grabbing")}
               aria-label={room3d ? "3D-weergave van je deur. Sleep om rond te kijken." : "Je deur in de gekozen ruimte."} />
@@ -460,7 +502,7 @@ function StepBody({ s, set, d, rows, onSent }: { s: ConfigState; set: (p: Partia
       const r = panelRange(s);
       return (
         <>
-          {head("Uitvoering", d.execs?.[0] === "roomdivider" ? "Vast in de ruimte" : "Hoe gaat hij open?", d.execs ? `${d.name} is getekend als ${nameOf(EXECS, d.execs[0]).toLowerCase()}.` : "Elk ontwerp is een enkele deur en staat standaard op taats. Je kunt hem ook als draaideur, schuifdeur of roomdivider kiezen.")}
+          {head("Uitvoering", d.execs?.[0] === "roomdivider" ? "Vast in de ruimte" : "Hoe gaat hij open?", d.execs ? `${d.name} is getekend als ${nameOf(EXECS, d.execs[0]).toLowerCase()}.` : d.execNote ?? "Elk ontwerp is een enkele deur en staat standaard op taats. Je kunt hem ook als draaideur, schuifdeur of roomdivider kiezen.")}
           <Group title="Uitvoering">
             <div className="grid grid-cols-2 gap-2">
               {execsFor(d).map((x) => (

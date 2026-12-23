@@ -4,7 +4,7 @@ import type { UitvoeringSlug } from "@/data/uitvoeringen";
 /**
  * Door configurator (/configurator) — every choice, rule and room in one place.
  *
- * The slim designs 02, 03, 05 and 10 to 16 (December 2026) are Robbert's own:
+ * The slim designs 02, 03, 05, 11 to 16 and 19 (December 2026) are Robbert's own:
  * their proportions come from the technical drawings (42 mm stiles, 54 mm
  * leaf, hidden steel). Structural calculation and real sizes are still open.
  *
@@ -37,6 +37,10 @@ export type Region = {
   across?: boolean;
   /** Thickness in metres when it differs from the leaf (glazing bars, a rail set back between slats). */
   t?: number;
+  /** Outline when the part is not a rectangle, in the same coordinates; x, y, w and h are then its bounds. */
+  path?: Array<[number, number]>;
+  /** Direction of the grain of a shaped part, in degrees from vertical. */
+  turn?: number;
 };
 
 export type Design = {
@@ -51,10 +55,16 @@ export type Design = {
   leafT: number;
   handles: HandleId[];
   /** One leaf; the slim designs differ slightly per uitvoering. */
-  regions: (w: number, h: number, exec?: UitvoeringSlug) => Region[];
+  regions: (w: number, h: number, exec?: UitvoeringSlug, arched?: boolean) => Region[];
   /** Side light or top light in the style of the door; leave out when `regions` already works at that size. */
   light?: (kind: "zij" | "boven", w: number, h: number, exec?: UitvoeringSlug) => Region[];
   prijs: Prijs;
+  /** The leaf itself has a round top as a hinged door that fills the opening, see isArched(). */
+  arched?: boolean;
+  /** Uitvoering this design starts in, when that is not the pivot door. */
+  start?: UitvoeringSlug;
+  /** Extra line at the choice of uitvoering. */
+  execNote?: string;
   /** Only offered in these uitvoeringen; leave out for all four. */
   execs?: UitvoeringSlug[];
   /** Slim solid-wood construction: fixed wood, own frame, wooden rail cover, free-standing panels. */
@@ -142,7 +152,7 @@ function paneRegions(w: number, h: number, rail: number): Region[] {
   ];
 }
 
-/** Vlakken, next to or above the door: the same bars and glass, simplified to one row of panes. */
+/** Mees, next to or above the door: the same bars and glass, simplified to one row of panes. */
 function paneLight(kind: "zij" | "boven", w: number, h: number, rail: number): Region[] {
   const b = 0.032, iw = w - 2 * STILE, ih = h - 2 * rail;
   const cuts: Array<[number, GlassId, boolean?]> = kind === "zij"
@@ -221,6 +231,54 @@ function stripRegions(w: number, h: number, exec?: UitvoeringSlug): Region[] {
     { k: "glass", x, y: rail, w: r - x, h: a1 - rail },
     { k: "glass", x, y: y1, w: r - grip - x, h: mid },
     { k: "glass", x, y: y2, w: r - x, h: h - rail - y2 },
+  ];
+}
+
+/** Points on an arc, angles in degrees (0 = right, 90 = up). */
+const arcPts = (cx: number, cy: number, r: number, from: number, to: number, n = 16): Array<[number, number]> =>
+  Array.from({ length: n + 1 }, (_, i) => {
+    const a = ((from + ((to - from) * i) / n) * Math.PI) / 180;
+    return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+  });
+const shaped = (k: RegionKind, path: Array<[number, number]>, more: Partial<Region> = {}): Region => {
+  const xs = path.map((p) => p[0]), ys = path.map((p) => p[1]), x = Math.min(...xs), y = Math.min(...ys);
+  return { k, x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y, path, ...more };
+};
+/** Heights of the horizontal bars of Merle, as fractions of the leaf. */
+export const MERLE_BARS = [0.32, 0.652];
+/** A half ring of solid wood in four segments, each with the grain along the curve. */
+export const archRing = (cx: number, cy: number, inner: number, outer: number): Region[] =>
+  [0, 45, 90, 135].map((a) => shaped("wood", [...arcPts(cx, cy, outer, a, a + 45), ...arcPts(cx, cy, inner, a + 45, a)], { turn: a + 22.5 }));
+
+/** Merle: a round top and six panes. The leaf is round itself, or straight with the arch in two solid corner pieces. */
+function merleRegions(w: number, h: number, exec?: UitvoeringSlug, arched = false): Region[] {
+  const rail = slimRail(exec), b = 0.022, t = 0.048, m = w / 2, top = arched ? h - STILE : h - rail, r = m - STILE, spring = top - r;
+  const bar = (x: number, y: number, bw: number, bh: number, flat: boolean): Region => ({ k: "wood", x, y, w: bw, h: bh, rail: flat, t });
+  const frame: Region[] = arched
+    ? [
+        { k: "wood", x: 0, y: 0, w: STILE, h: spring }, { k: "wood", x: w - STILE, y: 0, w: STILE, h: spring },
+        { k: "wood", x: STILE, y: 0, w: w - 2 * STILE, h: rail, rail: true }, ...archRing(m, spring, r, m),
+      ]
+    : [
+        ...slimFrame(w, h, rail),
+        shaped("wood", [[w - STILE, top], ...arcPts(m, spring, r, 90, 0, 32)], { turn: 45 }),
+        shaped("wood", [[STILE, top], ...arcPts(m, spring, r, 180, 90, 32)], { turn: -45 }),
+      ];
+  return [
+    ...frame,
+    shaped("glass", [[STILE, rail], [w - STILE, rail], ...arcPts(m, spring, r, 0, 180, 64)]),
+    bar(m - b / 2, rail, b, top - rail, false),
+    ...MERLE_BARS.flatMap((q) => [bar(STILE, h * q - b / 2, r - b / 2, b, true), bar(m + b / 2, h * q - b / 2, r - b / 2, b, true)]),
+  ];
+}
+/** Next to Merle: panes at the same heights; above it: the upright bar runs on. */
+function merleLight(kind: "zij" | "boven", w: number, h: number, exec?: UitvoeringSlug): Region[] {
+  const rail = kind === "zij" ? slimRail(exec) : STILE, b = 0.022, t = 0.048;
+  return [
+    ...slimPane(w, h, rail),
+    ...(kind === "zij"
+      ? MERLE_BARS.map((q): Region => ({ k: "wood", x: STILE, y: h * q - b / 2, w: w - 2 * STILE, h: b, rail: true, t }))
+      : gridBars(w, h, rail, Math.max(2, 2 * Math.round(w / 0.93)), 1)),
   ];
 }
 
@@ -386,6 +444,24 @@ export const DESIGNS: Design[] = [
     light: (kind, w, h, exec) => slimPane(w, h, kind === "zij" ? slimRail(exec) : STILE),
     prijs: null,
     slim: { glass: ["ribbel", "satijn", "helder", "grijs", "brons"], size: SLIM_SIZE, glassY: 0.024, grip: [0.86, 0.21], frame: 0.03, species: ["noten"] },
+  },
+  {
+    // Design 19 (23-12-2026): the arched door of the Staalcollectie, in solid wengé (Robbert).
+    id: "massief-19",
+    name: "Merle",
+    status: "Ontwerp 19, massief wengé",
+    text: "Een ronde boog met zes vakken helder glas, in massief wengé.",
+    hasWood: true,
+    hasGlass: true,
+    leafT: 0.054,
+    handles: ["houtgreep"],
+    regions: merleRegions,
+    light: merleLight,
+    arched: true,
+    start: "draaideur",
+    execNote: "Als draaideur is Merle zelf rond, met een rond kozijn. Als taatsdeur, schuifdeur of roomdivider, en met een zijlicht of bovenlicht, zit de boog in een recht deurblad.",
+    prijs: null,
+    slim: { glass: ["helder", "rook", "grijs", "brons", "satijn"], size: SLIM_SIZE, glassY: 0.027, grip: [1.06, 0.36], frame: 0.03, species: ["wenge"] },
   },
   {
     id: "lijn",
@@ -680,7 +756,7 @@ export const PRICING: { enabled: boolean; currency: "EUR"; calc: (s: ConfigState
 
 export const OPEN_QUESTIONS = [
   "Bo, Blokjesglas en Guus: de constructie wordt nog nagerekend en de maten meten we in.",
-  "Lucas, Mees, Latten, Mik, Jim en Jesse: ook hier worden constructie en maten nog bevestigd.",
+  "Lucas, Mees, Latten, Mik, Jim, Jesse en Merle: ook hier worden constructie en maten nog bevestigd.",
   "Lijn en Venster zijn voorbeeldontwerpen.",
   "Zijlicht en bovenlicht: maten en bevestiging bepalen we per opening.",
   "Kleinste maten en grootste hoogte (nu voorbeeldwaarden). Een deurblad is maximaal 1000 mm breed.",
@@ -848,6 +924,10 @@ export function lightRegions(d: Design, kind: "zij" | "boven", w: number, h: num
   const extra = kind === "boven" && d.slim ? slimRail(exec) - STILE : 0;
   return extra ? make(h - extra).map((r) => (r.y === 0 ? { ...r, h: r.h + extra } : { ...r, y: r.y + extra })) : make(h);
 }
+
+/** The leaf and its frame have a round top: only as a hinged door without a side light or top light. A round leaf on a pivot, 70 mm from its edge, would turn into the wall. */
+export const isArched = (s: Pick<ConfigState, "design" | "exec" | "side" | "top">) =>
+  !!getDesign(s.design).arched && s.exec === "draaideur" && s.side === "geen" && s.top === "geen";
 
 /** Range for the number of divider panels; free-standing panels keep a workable width. */
 export function panelRange(s: ConfigState): [number, number] {
@@ -1017,9 +1097,9 @@ export function decodeState(v: string | null | undefined): Partial<ConfigState> 
 
 /** Link that opens the configurator with these choices filled in (e.g. from a door or design page). */
 export function configuratorHref(p: Partial<ConfigState> = {}): string {
-  const design = p.design ?? DEFAULT_STATE.design, exec = p.exec ?? DEFAULT_STATE.exec;
+  const design = p.design ?? DEFAULT_STATE.design, exec = p.exec ?? getDesign(design).start ?? DEFAULT_STATE.exec;
   // Without a size, start at the default size of this design in this uitvoering.
   const [width, height] = defaultSize(design, exec);
-  return `/configurator?c=${encodeState(normalize({ ...designDefaults(design), width, height, ...(p.width ? {} : drawnLight({ ...DEFAULT_STATE, ...p, design, exec })), ...p }))}`;
+  return `/configurator?c=${encodeState(normalize({ ...designDefaults(design), width, height, ...(p.width ? {} : drawnLight({ ...DEFAULT_STATE, ...p, design, exec })), ...p, exec }))}`;
 }
 export const inConfigurator = (designId: string) => DESIGNS.some((d) => d.id === designId);

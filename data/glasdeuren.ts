@@ -146,6 +146,21 @@ export const GLASS_DOORS: GlassDoor[] = [
     finishes: ["eiken"],
     configurator: "massief-12",
   },
+  {
+    slug: "merle",
+    name: "Merle",
+    tagline: "Een ronde boog in massief wengé.",
+    description:
+      "Bij Merle volgt het hout de boog, van het deurblad tot het kozijn. Slanke roeden verdelen het heldere glas in zes vakken. Als taatsdeur, schuifdeur en roomdivider is het blad recht en ligt de boog in het hout.",
+    image: { src: "/images/deur-merle.jpg", alt: "Draaideur Merle in massief wengé met een ronde boog en zes vakken helder glas" },
+    type: "Draaideur",
+    uitvoering: "draaideur",
+    glass: "Helder glas",
+    layout: "Boog · 6 vakken",
+    finish: "wenge",
+    finishes: ["wenge"],
+    configurator: "massief-19",
+  },
 ];
 
 export function getGlassDoor(slug: string) {

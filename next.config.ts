@@ -37,8 +37,6 @@ const redirects: Array<{ source: string; destination: string; permanent?: boolea
   // 23-12-2026: working names of Jim and Jesse.
   { source: "/collecties/glas/lange-greep", destination: "/collecties/glas/jim" },
   { source: "/collecties/glas/smalle-strook", destination: "/collecties/glas/jesse" },
-  // 23-12-2026: the steel Merle moved to the Staalcollectie; temporary, a solid-wood Merle is coming to this address.
-  { source: "/collecties/glas/merle", destination: "/collecties/staal/merle", permanent: false },
   { source: "/search", destination: "/" },
   { source: "/projects", destination: "/" },
   { source: "/projects/:id", destination: "/" },

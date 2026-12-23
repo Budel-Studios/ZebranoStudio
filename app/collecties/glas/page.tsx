@@ -16,7 +16,7 @@ export default function GlasCollectionPage() {
       name="Glascollectie"
       short="Glas"
       doors={GLASS_DOORS}
-      intro="Zeven ontwerpen van glas in een slanke rand van massief hout, elk met een eigen karakter. Ieder ontwerp maken we volledig op maat, in het hout en glas dat bij jouw huis past. En in de uitvoering die jij kiest."
+      intro="Acht ontwerpen van glas in een slanke rand van massief hout, elk met een eigen karakter. Ieder ontwerp maken we volledig op maat, in het hout en glas dat bij jouw huis past. En in de uitvoering die jij kiest."
     />
   );
 }

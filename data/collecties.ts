@@ -21,7 +21,7 @@ export const collecties: Collectie[] = [
     slug: "glas",
     name: "Glascollectie",
     tagline: "Designdeuren van glas: transparantie, elegantie en moderne functionaliteit in één.",
-    text: "Ontdek onze glazen deuren in massief hout: zeven ontwerpen, elk als taatsdeur, schuifdeur, draaideur of roomdivider. Gemaakt met veiligheidsglas en verfijnde afwerkingen, voor een tijdloos, open gevoel.",
+    text: "Ontdek onze glazen deuren in massief hout: acht ontwerpen, elk als taatsdeur, schuifdeur, draaideur of roomdivider. Gemaakt met veiligheidsglas en verfijnde afwerkingen, voor een tijdloos, open gevoel.",
     meta: {
       title: "Glascollectie: glazen deuren en wanden",
       description:

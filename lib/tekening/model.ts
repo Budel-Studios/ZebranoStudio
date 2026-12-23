@@ -1,10 +1,10 @@
-import { allowance, DEFAULT_STATE, DESIGNS, EXECS, layout, OLD_DESIGNS, RULES, type ConfigState, type GlassId, type Layout, type SpeciesId } from "@/data/configurator";
+import { allowance, DEFAULT_STATE, DESIGNS, EXECS, isArched, layout, MERLE_BARS, OLD_DESIGNS, RULES, type ConfigState, type GlassId, type Layout, type SpeciesId } from "@/data/configurator";
 import type { UitvoeringSlug } from "@/data/uitvoeringen";
 
 /**
  * Parametric construction of the slim solid-wood doors, for the drawing tool
  * on /admin. Same rules as the owner's drawing scripts (collectie, slank,
- * uitvoeringen, ontwerp11, ontwerp14, ontwerp15), but for every size. How an
+ * uitvoeringen, ontwerp11, ontwerp14, ontwerp15, ontwerp19), but for every size. How an
  * opening is divided into leaf, side lights and top light comes from layout()
  * in data/configurator.ts, so the 3D configurator and the drawings agree.
  *
@@ -15,7 +15,8 @@ import type { UitvoeringSlug } from "@/data/uitvoeringen";
 export type Pt = [number, number];
 /** x0, z0, x1, z1 */
 export type Rect = [number, number, number, number];
-export type Cut = { r: Rect; y0: number; y1: number };
+/** `poly` = outline in the front view when it is not a rectangle; r is then its bounds. */
+export type Cut = { r: Rect; y0: number; y1: number; poly?: Pt[] };
 export type Mat = "hout" | "staal" | "beslag";
 
 export type Part = {
@@ -36,6 +37,10 @@ export type Part = {
   pen: number;
   /** Cross-section of a moulded part, (x, y) when it stands and (y, z) when it lies; otherwise it is a box. */
   prof?: Pt[];
+  /** Outline in the front view when the part is not a rectangle; r is then its bounds. */
+  poly?: Pt[];
+  /** Net size of a shaped part: length and width of the piece it is cut from. */
+  size?: [number, number];
   /** Corner radius in the front view. */
   round?: number;
   /** Mitred at both ends. */
@@ -43,7 +48,7 @@ export type Part = {
   /** Rectangular steel tube, wall 2 mm. */
   tube?: boolean;
 };
-export type Pane = { r: Rect; glass: GlassId; across: boolean; leaf: string; y: number };
+export type Pane = { r: Rect; poly?: Pt[]; glass: GlassId; across: boolean; leaf: string; y: number };
 export type Leaf = {
   id: string;
   r: Rect;
@@ -105,6 +110,8 @@ export type Door = {
   vd: Span[][];
   hTop: Span[];
   vRight: Span[];
+  /** Radii in the front view: centre, radius, direction of the line in degrees. */
+  radii: Array<{ c: Pt; r: number; deg: number }>;
   hDetail: Span[];
   details: Detail[];
   notes: string[];
@@ -134,7 +141,7 @@ const WOOD: Partial<Record<SpeciesId, Door["wood"]>> = {
 const TECH: Record<string, string> = {
   "walnoot-02": "02", "walnoot-03": "03", "walnoot-05": "05",
   "massief-11": "11", "massief-12": "12", "massief-13": "13", "massief-14": "14",
-  "massief-15": "15", "massief-16": "16",
+  "massief-15": "15", "massief-16": "16", "massief-19": "19",
 };
 export const TECH_DESIGNS = DESIGNS.filter((d) => TECH[d.id] && d.slim);
 export const techDesign = (id: string) => TECH_DESIGNS.find((d) => d.id === id) ?? TECH_DESIGNS[0];
@@ -350,32 +357,47 @@ function cross(shape: Pt[], u: number): Span[] {
   v.sort((a, b) => a - b);
   return Array.from({ length: Math.floor(v.length / 2) }, (_, i): Span => [v[2 * i], v[2 * i + 1]]);
 }
+/** Pieces of a front-view shape on a horizontal line at z, or on a vertical line at x. */
+type Shape = { r: Rect; poly?: Pt[] };
+export const acrossAt = (s: Shape, z: number): Span[] => (s.poly ? cross(s.poly.map(([x, h]): Pt => [h, x]), z) : s.r[1] < z && z < s.r[3] ? [[s.r[0], s.r[2]]] : []);
+export const uprightAt = (s: Shape, x: number): Span[] => (s.poly ? cross(s.poly, x) : s.r[0] < x && x < s.r[2] ? [[s.r[1], s.r[3]]] : []);
+
 /** Horizontal section at height z, as loops in (x, y). */
 export function sectionH(p: Part, z: number): Pt[][] {
   if (!(p.r[1] < z && z < p.r[3])) return [];
   if (p.prof && p.dir === "v") return [p.prof];
   if (p.prof) return cross(p.prof.map(([y, h]): Pt => [h, y]), z).map(([a, b]) => rectPts([p.r[0], a, p.r[2], b]));
-  const base: Rect = [p.r[0], p.y0, p.r[2], p.y1];
-  const loops = subtract(base, p.cuts.filter((c) => c.r[1] < z && z < c.r[3]).map((c): Rect => [c.r[0], c.y0, c.r[2], c.y1]));
-  if (p.tube && p.dir === "v") loops.push(rectPts(grow(base, -2)));
-  return loops;
+  const holes = p.cuts.flatMap((c) => acrossAt(c, z).map(([a, b]): Rect => [a, c.y0, b, c.y1]));
+  return acrossAt(p, z).flatMap(([a, b]) => {
+    const base: Rect = [a, p.y0, b, p.y1], loops = subtract(base, holes);
+    if (p.tube && (p.dir === "v" || p.poly)) loops.push(rectPts(grow(base, -2)));
+    return loops;
+  });
 }
 /** Vertical section at x, as loops in (y, z). */
 export function sectionV(p: Part, x: number): Pt[][] {
   if (!(p.r[0] < x && x < p.r[2])) return [];
   if (p.prof) return p.dir === "h" ? [p.prof] : cross(p.prof, x).map(([a, b]) => rectPts([a, p.r[1], b, p.r[3]]));
-  const base: Rect = [p.y0, p.r[1], p.y1, p.r[3]];
-  const loops = subtract(base, p.cuts.filter((c) => c.r[0] < x && x < c.r[2]).map((c): Rect => [c.y0, c.r[1], c.y1, c.r[3]]));
-  if (p.tube && p.dir === "h") loops.push(rectPts(grow(base, -2)));
-  return loops;
+  const holes = p.cuts.flatMap((c) => uprightAt(c, x).map(([a, b]): Rect => [c.y0, a, c.y1, b]));
+  return uprightAt(p, x).flatMap(([a, b]) => {
+    const base: Rect = [p.y0, a, p.y1, b], loops = subtract(base, holes);
+    if (p.tube && (p.dir === "h" || p.poly)) loops.push(rectPts(grow(base, -2)));
+    return loops;
+  });
 }
 /** Net size: length (tenons included), width, thickness. */
 export function partSize(p: Part): [number, number, number] {
+  if (p.size) return [...p.size, p.y1 - p.y0];
   const w = p.r[2] - p.r[0], h = p.r[3] - p.r[1];
   return p.dir === "v" ? [h + 2 * p.pen, w, p.y1 - p.y0] : [w + 2 * p.pen, h, p.y1 - p.y0];
 }
 export function partVolume(p: Part): number {
   if (p.prof) return polyArea(p.prof) * (p.dir === "v" ? p.r[3] - p.r[1] : p.r[2] - p.r[0]);
+  if (p.poly || p.cuts.some((c) => c.poly && inter(c.r, p.r))) {
+    // Curved: add up sections every 2 mm or so (a tube has its hollow in rho already).
+    const n = Math.max(20, Math.ceil((p.r[2] - p.r[0]) / 2)), step = (p.r[2] - p.r[0]) / n;
+    return Array.from({ length: n }, (_, k) => sectionV({ ...p, tube: false }, p.r[0] + (k + 0.5) * step).reduce((t, l) => t + polyArea(l), 0)).reduce((t, a) => t + a, 0) * step;
+  }
   const t = p.y1 - p.y0;
   let v = area(p.r) * t;
   if (p.round) v -= (4 - Math.PI) * p.round ** 2 * t;
@@ -389,7 +411,7 @@ export function partVolume(p: Part): number {
 }
 export function leafWeight(d: Door, id: string): number {
   const wood = d.parts.filter((p) => p.leaf === id).reduce((t, p) => t + partVolume(p) * p.rho, 0);
-  const glass = d.glass.filter((g) => g.leaf === id).reduce((t, g) => t + area(g.r) * 8, 0) * 2500;
+  const glass = d.glass.filter((g) => g.leaf === id).reduce((t, g) => t + (g.poly ? polyArea(g.poly) : area(g.r)) * 8, 0) * 2500;
   return (wood + glass) * 1e-9;
 }
 
@@ -400,7 +422,7 @@ const NOTE_CALC = "Laat raamwerk, hoeklassen en beslag narekenen door een constr
 const NOTE_RODS = "Staven met ronde pen Ø16 x 15 mm in boven- en onderregel.";
 const GLASS_WORD: Record<string, string> = {
   "02": "drie glasvelden", "03": "glas in één vlak", "05": "ronde staven voor het glas", "11": "raster van twaalf vakken", "12": "negen vakken", "14": "smalle strook met ingelaten greepvlak en geribbeld paneel",
-  "15": "glas in één vlak met een dunne regel en een greep tot onderaan", "16": "vier vakken met een smalle strook en een verdiept greepvlak",
+  "15": "glas in één vlak met een dunne regel en een greep tot onderaan", "16": "vier vakken met een smalle strook en een verdiept greepvlak", "19": "ronde boog met zes vakken",
 };
 
 /** Room dividers have no grip. */
@@ -439,6 +461,14 @@ type LeafOptions = {
 };
 const pivotRail = (i: TechInput) => i.exec === "taatsdeur";
 
+/** Points on an arc, angles in degrees (0 = right, 90 = up). */
+const arc = (cx: number, cz: number, r: number, from: number, to: number, n = 24): Pt[] =>
+  Array.from({ length: n + 1 }, (_, k): Pt => { const a = ((from + ((to - from) * k) / n) * Math.PI) / 180; return [cx + r * Math.cos(a), cz + r * Math.sin(a)]; });
+const boundsOf = (p: Pt[]): Rect => { const x = p.map((q) => q[0]), z = p.map((q) => q[1]); return [Math.min(...x), Math.min(...z), Math.max(...x), Math.max(...z)]; };
+/** A rectangle a..c, from u up to a half circle of radius r around (cx, cz). */
+const archShape = (cx: number, cz: number, r: number, u: number): Pt[] => [[cx - r, u], [cx + r, u], ...arc(cx, cz, r, 0, 180, 96)];
+const ringShape = (cx: number, cz: number, r0: number, r1: number, from = 0, to = 180): Pt[] => [...arc(cx, cz, r1, from, to, 48), ...arc(cx, cz, r0, to, from, 48)];
+
 class Builder {
   parts: Part[] = [];
   glass: Pane[] = [];
@@ -454,6 +484,68 @@ class Builder {
   profile(group: string, name: string, prof: Pt[], z0: number, z1: number, o: Partial<Part> = {}) {
     const xs = prof.map((p) => p[0]), ys = prof.map((p) => p[1]);
     return this.add(group, name, [Math.min(...xs), z0, Math.max(...xs), z1], Math.min(...ys), Math.max(...ys), "v", { prof, ...o });
+  }
+  /** Curved parts between two radii in n equal segments, each cut from a straight piece. */
+  ring(group: string, name: string, cx: number, cz: number, r0: number, r1: number, n: number, y0: number, y1: number, o: Partial<Part> = {}) {
+    const half = Math.PI / n / 2, size: [number, number] = n === 1 ? [Math.PI * ((r0 + r1) / 2), r1 - r0] : [2 * r1 * Math.sin(half), r1 - r0 * Math.cos(half)];
+    for (let k = 0; k < n; k++) {
+      const poly = ringShape(cx, cz, r0, r1, (180 * k) / n, (180 * (k + 1)) / n);
+      this.add(group, name, boundsOf(poly), y0, y1, "h", { poly, size, ...o });
+    }
+  }
+  /** Bars of Merle: one upright in the middle, two across, on both sides of the glass. */
+  crossBars(leaf: string, [a, u, c, v]: Rect, [z0, z1]: Span, uprights: number[], across = true) {
+    const b = 11, both = (name: string, r: Rect, dir: "v" | "h") => { for (const [y0, y1] of [[3, 23], [33, 51]]) this.add("Roeden", name, r, y0, y1, dir, { leaf }); };
+    for (const x of uprights) both("Roede staand", [x - b, u, x + b, v], "v");
+    const cut = [a, ...uprights.flatMap((x) => [x - b, x + b]), c];
+    if (across) for (const q of MERLE_BARS) for (let k = 0; k < cut.length; k += 2) { const z = Math.round(z0 + (z1 - z0) * q); both("Roede liggend", [cut[k], z - b, cut[k + 1], z + b], "h"); }
+  }
+  /** Glass and beads with a half round top; the opening of the glass runs from u up to the arch around (cx, cz). */
+  roundGlass(leaf: string, cx: number, cz: number, r: number, u: number) {
+    const poly = archShape(cx, cz, r + 9, u - 9), q = r + SP, o = { leaf, mitre: true };
+    this.glass.push({ r: boundsOf(poly), poly, glass: this.i.glass, across: false, leaf, y: 24 });
+    this.add("Glaslatten", "Glaslat achterzijde", [cx - q, u - SP, cx + q, u], 33, LT, "h", o);
+    this.add("Glaslatten", "Glaslat achterzijde", [cx - q, u - SP, cx - r, cz], 33, LT, "v", o);
+    this.add("Glaslatten", "Glaslat achterzijde", [cx + r, u - SP, cx + q, cz], 33, LT, "v", o);
+    this.ring("Glaslatten", "Glaslat achterzijde, gebogen", cx, cz, r, q, 4, 33, LT, { leaf });
+  }
+  /** Straight leaf with the arch in two solid corner pieces, with a tongue in the rebate of the leaf. */
+  corners(leaf: string, group: string, [a, u, c, v]: Rect, leafZ: Span) {
+    const r = (c - a) / 2, cx = (a + c) / 2, cz = v - r, cutG: Cut = { r: [a - SP, u - SP, c + SP, v + SP], poly: archShape(cx, cz, r + SP, u - SP), y0: 22, y1: LT + 1 };
+    // Largest rectangle the piece is cut from, with the grain along the diagonal.
+    const size: [number, number] = [Math.hypot(r + SP, r + SP), (r + SP) * Math.SQRT2 - r];
+    for (const k of [-1, 1]) {
+      const X = (d: number) => cx + k * d, bend = arc(cx, cz, r, k < 0 ? 180 : 0, 90, 48);
+      const poly: Pt[] = [[X(r + SP), cz], ...bend, [cx, v + SP], [X(r + SP), v + SP]];
+      const tongue = (q: Rect): Cut => ({ r: [Math.min(q[0], q[2]), q[1], Math.max(q[0], q[2]), q[3]], y0: -1, y1: 22 });
+      this.add(group, "Hoekstuk met boog", boundsOf(poly), 0, LT, "h", { leaf, poly, size, cuts: [cutG, tongue([X(r), cz - 1, X(r + SP + 1), v + SP + 1]), tongue([X(-1), v, X(r + SP + 1), v + SP + 1])] });
+    }
+    this.roundGlass(leaf, cx, cz, r, u);
+    this.crossBars(leaf, [a, u, c, v], leafZ, [cx]);
+  }
+  /** Leaf with a round top around a rolled steel tube, in the same build-up as leaf(). */
+  archLeaf(id: string, x0: number, x1: number, z0: number, z1: number) {
+    const R0 = (x1 - x0) / 2, cx = (x0 + x1) / 2, cz = z1 - R0, a = x0 + S, c = x1 - S, u = z0 + S, r = R0 - S, group = "Deurblad", o = { leaf: id };
+    this.leaves.push({ id, r: [x0, z0, x1, z1], fixed: false });
+    const rebate: Cut = { r: [a - SP, u - SP, c + SP, z1 - S + SP], poly: archShape(cx, cz, r + SP, u - SP), y0: 22, y1: LT + 1 };
+    const groove = (q: Rect, poly?: Pt[]): Cut => ({ r: q, poly, y0: SY[0], y1: SY[1] });
+    const wood = (name: string, q: Rect, dir: "v" | "h", ...g: Cut[]) => this.add(group, name, q, 0, LT, dir, { ...o, cuts: [rebate, ...g] });
+    const low = groove([x0 - 1, z0 - 1, x1 + 1, z0 + ST1]);
+    wood("Stijl met sponning en groef", [x0, z0, a, cz], "v", groove([x0 - 1, z0 - 1, x0 + ST1, cz + 1]), low);
+    wood("Stijl met sponning en groef", [c, z0, x1, cz], "v", groove([x1 - ST1, z0 - 1, x1 + 1, cz + 1]), low);
+    wood("Regel met sponning en groef", [a, z0, c, u], "h", low);
+    const bend = ringShape(cx, cz, R0 - ST1, R0 + 1);
+    this.ring(group, "Boogsegment met sponning en groef", cx, cz, r, R0, 4, 0, LT, { ...o, cuts: [rebate, groove(boundsOf(bend), bend)] });
+    const st = { ...o, mat: "staal" as const, tube: true, rho: TUBE, hidden: true };
+    this.add("Staal", "Koker 30 x 15 x 2 staand", [x0 + ST0, z0 + ST0, x0 + ST1, cz], SY[0], SY[1], "v", st);
+    this.add("Staal", "Koker 30 x 15 x 2 staand", [x1 - ST1, z0 + ST0, x1 - ST0, cz], SY[0], SY[1], "v", st);
+    this.add("Staal", "Koker 30 x 15 x 2 liggend", [x0 + ST1, z0 + ST0, x1 - ST1, z0 + ST1], SY[0], SY[1], "h", st);
+    this.ring("Staal", "Koker 30 x 15 x 2, gewalste boog", cx, cz, R0 - ST1, R0 - ST0, 1, SY[0], SY[1], st);
+    const strip = (q: Rect, dir: "v" | "h") => this.add(group, "Afdekstrip op staal", q, SY[0], SY[1], dir, { ...o, hidden: true });
+    strip([x0, z0, x0 + ST0, cz], "v"); strip([x1 - ST0, z0, x1, cz], "v"); strip([x0 + ST0, z0, x1 - ST0, z0 + ST0], "h");
+    this.ring(group, "Afdekstrip op staal, gebogen", cx, cz, R0 - ST0, R0, 2, SY[0], SY[1], { ...o, hidden: true });
+    this.roundGlass(id, cx, cz, r, u);
+    this.crossBars(id, [a, u, c, z1 - S], [z0, z1], [cx]);
   }
   /** Four mitred glazing beads around a rectangle (outside size). */
   beads(r: Rect, y0: number, leaf: string, w = SP) {
@@ -525,7 +617,13 @@ class Builder {
     if (nr === "12") this.panes(id, group, f, !!o.flip, kind === "zij" ? [SIDE_PANES, SIDE_BARS] : kind === "boven" ? [TOP_PANES, TOP_BARS] : [PANES, BARS], beside);
     else if (nr === "14" && !kind) this.strip(id, group, x0, x1, z0, z1, f, steel);
     else if (nr === "16" && !kind) this.quarters(id, group, x0, x1, z0, z1, f, steel);
+    else if (nr === "19" && !kind) this.corners(id, group, f, [z0, z1]);
     else this.fill(id, f, fields, gy, yb, kind, beside);
+    if (nr === "19" && kind === "zij") this.crossBars(id, f, [w0, w1], []);
+    if (nr === "19" && kind === "boven") {
+      const n = Math.max(2, 2 * Math.round((x1 - x0) / 930)), w = (c - a) / n;
+      this.crossBars(id, f, [w0, w1], Array.from({ length: n - 1 }, (_, k) => a + w * (k + 1)), false);
+    }
     if (nr === "15" && !kind) this.thinRail(id, f, z0, z1 - z0);
     if (o.dy) for (const p of this.parts.slice(first)) {
       p.y0 += o.dy; p.y1 += o.dy;
@@ -676,7 +774,7 @@ export function buildDoor(i: TechInput): Door {
   const mirrored = i.exec !== "roomdivider" && i.side === "links", VL = (mirrored ? q?.right : q?.left) ?? 0, VR = (mirrored ? q?.left : q?.right) ?? 0, UP = q?.top ?? 0;
   const d: Door = {
     input: i, nr, title: "", sub: "", W: i.width, H: i.height, hasFrame: false, hasOpening: i.exec !== "roomdivider", wy: [0, i.wall], top: 0,
-    parts: b.parts, glass: b.glass, leaves: b.leaves, hz: i.gripCentre, vx: 0, hd: [], vd: [], hTop: [], vRight: [], hDetail: [],
+    parts: b.parts, glass: b.glass, leaves: b.leaves, hz: i.gripCentre, vx: 0, hd: [], vd: [], hTop: [], vRight: [], radii: [], hDetail: [],
     details: [], notes: [], joints: [], action: null, facts: [], warnings: [], wood,
   };
   const execName = { draaideur: "draaideur", taatsdeur: "taatsdeur", schuifdeur: "schuifdeur", roomdivider: "roomdivider" }[i.exec];
@@ -697,6 +795,12 @@ export function buildDoor(i: TechInput): Door {
   if (nr === "16") {
     own.push("Tussenstijl uit twee helften, elastisch verlijmd om de koker. Tussenregels met pen-en-gat.");
     if (i.exec !== "roomdivider") own.push("Greepvlak met een veer rondom, zonder lijm: het hout kan werken.");
+  }
+  const arched = !!q && isArched({ design: i.design, exec: i.exec, side: q.lights, top: q.topLight ? "boven" : "geen" });
+  if (nr === "19") {
+    own.push("Eén ruit met ronde kop: mal aanleveren bij de glasleverancier. Roeden van 22 mm aan beide zijden op het glas, in lijn.");
+    if (arched) own.push("Boog in blad en kozijn uit vier segmenten met de draad mee, met vingerlas verlijmd. Scharnieren alleen in het rechte deel van de stijl.");
+    else own.push("Hoekstukken uit verlijmde massieve delen met de draad diagonaal, met een pen in de sponning.");
   }
   if (nr === "12") own.push("Tussenstijlen 32 mm, elk vak een eigen ruit. Glasmaten per vak in de stuklijst.");
   const fact = (k: string, v: string) => d.facts.push([k, v]);
@@ -732,13 +836,28 @@ export function buildDoor(i: TechInput): Door {
   } else if (i.exec === "draaideur") {
     const J = slim.frame * 1000, W = i.width - 20, H = i.height - 10, D = i.wall, x = J + (VL && VL + GAP) + (VL ? 0 : GAP), z1 = LZ0 + HB, y = LT + GAP, e = x + LW, zt = z1 + GAP;
     d.W = W; d.H = H; d.hasFrame = true;
-    b.add("Kozijn", "Stijl", [0, 0, J, H - J], 0, D);
-    b.add("Kozijn", "Stijl", [W - J, 0, W, H - J], 0, D);
-    b.add("Kozijn", "Bovendorpel", [0, H - J, W, H], 0, D, "h");
-    if (!VL) b.add("Kozijn", "Aanslaglat", [J, 0, J + 12, H - J], y, D);
-    b.add("Kozijn", "Aanslaglat", [VL ? J : J + 12, H - J - 12, W - J, H - J], y, D, "h");
-    if (!VR) b.add("Kozijn", "Aanslaglat", [W - J - 12, 0, W - J, H - J - 12], y, D);
-    b.leaf("1", x, e, LZ0, z1, { flip: mirrored });
+    if (arched) {
+      const cx = W / 2, cz = H - cx;
+      b.add("Kozijn", "Stijl", [0, 0, J, cz], 0, D);
+      b.add("Kozijn", "Stijl", [W - J, 0, W, cz], 0, D);
+      b.ring("Kozijn", "Boogsegment", cx, cz, cx - J, cx, 4, 0, D);
+      b.add("Kozijn", "Aanslaglat", [J, 0, J + 12, cz], y, D);
+      b.add("Kozijn", "Aanslaglat", [W - J - 12, 0, W - J, cz], y, D);
+      b.ring("Kozijn", "Aanslaglat, gebogen", cx, cz, cx - J - 12, cx - J, 4, y, D);
+      b.archLeaf("1", x, e, LZ0, z1);
+      d.radii = [{ c: [cx, cz], r: LW / 2, deg: 128 }, { c: [cx, cz], r: LW / 2 - S, deg: 52 }];
+      fact("Straal wandopening", mm(cx + 10));
+      fact("Straal deurblad, buitenzijde", mm(LW / 2));
+      fact("Begin van de boog boven de vloer", mm(cz));
+    } else {
+      b.add("Kozijn", "Stijl", [0, 0, J, H - J], 0, D);
+      b.add("Kozijn", "Stijl", [W - J, 0, W, H - J], 0, D);
+      b.add("Kozijn", "Bovendorpel", [0, H - J, W, H], 0, D, "h");
+      if (!VL) b.add("Kozijn", "Aanslaglat", [J, 0, J + 12, H - J], y, D);
+      b.add("Kozijn", "Aanslaglat", [VL ? J : J + 12, H - J - 12, W - J, H - J], y, D, "h");
+      if (!VR) b.add("Kozijn", "Aanslaglat", [W - J - 12, 0, W - J, H - J - 12], y, D);
+      b.leaf("1", x, e, LZ0, z1, { flip: mirrored });
+    }
     [b.leaves[0].axis, b.leaves[0].free] = [e, x];
     b.grip("1", x, 1);
     // The door closes against a profile on the side lights and the top light.
@@ -908,14 +1027,14 @@ export function buildDoor(i: TechInput): Door {
   }
 
   // Keep the horizontal section clear of horizontal bars.
-  const bars = b.parts.filter((p) => p.dir === "h" && cutsOf(p)).map((p): Span => [p.r[1], p.r[3]]);
+  const bars = b.parts.filter((p) => p.dir === "h" && !p.poly && cutsOf(p)).map((p): Span => [p.r[1], p.r[3]]);
   const free = (z: number) => !bars.some(([u, v]) => z > u - 8 && z < v + 8);
   d.hz = [0, 30, -30, 60, -60, 90, -90].map((o) => d.hz + o).find(free) ?? d.hz;
 
   // Dimension chains follow the visible wood along the section lines.
   const along = (z: number, ok: (p: Part) => boolean = () => true) =>
-    b.parts.filter((p) => p.dir === "v" && !p.hidden && !p.prof && cutsOf(p) && ok(p) && p.r[1] < z && z < p.r[3]).flatMap((p) => [p.r[0], p.r[2]]);
-  const upright = (x: number) => b.parts.filter((p) => p.dir === "h" && !p.hidden && cutsOf(p) && p.r[0] < x && x < p.r[2]).flatMap((p) => [p.r[1], p.r[3]]);
+    b.parts.filter((p) => p.dir === "v" && !p.hidden && !p.prof && !p.poly && cutsOf(p) && ok(p) && p.r[1] < z && z < p.r[3]).flatMap((p) => [p.r[0], p.r[2]]);
+  const upright = (x: number) => b.parts.filter((p) => p.dir === "h" && !p.hidden && !p.poly && cutsOf(p) && p.r[0] < x && x < p.r[2]).flatMap((p) => [p.r[1], p.r[3]]);
   const [lx0, lz0, lx1, lz1] = b.leaves[0].r;
   if (nr !== "13") {
     // A sliding leaf hangs in front of the side lights, so it gets its own row.
@@ -929,6 +1048,9 @@ export function buildDoor(i: TechInput): Door {
     if (i.exec === "schuifdeur" && d.top > d.H) d.vd[2] = [[0, d.top]];
     if (!d.hDetail.length) d.hDetail = [[0, S]];
   }
+  // The top of the arch as straight sizes; the radii are in the drawing.
+  if (arched) { d.vd[0] = [...d.vd[0], ...spans([d.vd[0].at(-1)![1], lz1 - S, lz1])]; d.vd.splice(1, 0, [[0, d.H - d.W / 2], [d.H - d.W / 2, d.H]]); }
+  if (nr === "19" && !arched) d.radii = b.leaves.filter((l) => l.id === "1" || l.id.startsWith("P")).map((l) => { const r = (l.r[2] - l.r[0]) / 2 - S, rail = i.exec === "taatsdeur" ? TR : S; return { c: [(l.r[0] + l.r[2]) / 2, l.r[3] - rail - r], r, deg: 125 }; });
   if (nr === "12") {
     const first = (p: Part) => p.leaf === b.leaves[0].id, iz = lz1 - lz0;
     d.hTop = spans(along(lz0 + iz * 0.94, first));
@@ -969,6 +1091,8 @@ export function buildDoor(i: TechInput): Door {
 /** Section through the middle of the leaf, or through the rod closest to it. */
 function sectionX(b: Builder, nr: string, x: number, w: number): number {
   const iw = w - 2 * S;
+  // Merle: next to the upright bar, so the glass and the bars across are cut.
+  if (nr === "19") return x + w / 2 + 12;
   if (nr !== "05") return x + w / 2;
   const n = b.rods(iw);
   return x + S + (iw / n) * Math.floor(n / 2);
@@ -1020,10 +1144,12 @@ function mirror(d: Door) {
   const X = (x: number) => d.W - x, R = (r: Rect): Rect => [X(r[2]), r[1], X(r[0]), r[3]], M = (s: Span): Span => [X(s[1]), X(s[0])];
   for (const p of d.parts) {
     p.r = R(p.r);
-    p.cuts = p.cuts.map((c) => ({ ...c, r: R(c.r) }));
+    p.cuts = p.cuts.map((c) => ({ ...c, r: R(c.r), poly: c.poly?.map(([x, z]): Pt => [X(x), z]) }));
+    p.poly = p.poly?.map(([x, z]): Pt => [X(x), z]);
     if (p.prof && p.dir === "v") p.prof = p.prof.map(([x, y]): Pt => [X(x), y]);
   }
-  for (const g of d.glass) g.r = R(g.r);
+  for (const g of d.glass) { g.r = R(g.r); g.poly = g.poly?.map(([x, z]): Pt => [X(x), z]); }
+  for (const q of d.radii) { q.c = [X(q.c[0]), q.c[1]]; q.deg = 180 - q.deg; }
   for (const l of d.leaves) {
     l.r = R(l.r);
     if (l.axis !== undefined) l.axis = X(l.axis);
@@ -1060,7 +1186,7 @@ const GLASS_NAME: Record<GlassId, string> = {
 export function glassList(d: Door): PartRow[] {
   const rows = new Map<string, PartRow>();
   for (const g of d.glass) {
-    const l = Math.round(g.r[3] - g.r[1]), b = Math.round(g.r[2] - g.r[0]), name = GLASS_NAME[g.glass] + (g.across ? ", liggend" : ""), k = [name, l, b].join("|");
+    const l = Math.round(g.r[3] - g.r[1]), b = Math.round(g.r[2] - g.r[0]), name = GLASS_NAME[g.glass] + (g.across ? ", liggend" : "") + (g.poly ? ", met ronde kop (mal)" : ""), k = [name, l, b].join("|");
     const row = rows.get(k);
     if (row) row.n++;
     else rows.set(k, { group: "Glas 8 mm", name, n: 1, l, b, t: 8 });

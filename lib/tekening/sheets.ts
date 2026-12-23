@@ -1,5 +1,5 @@
 import {
-  type Detail, glassList, leafWeight, LT, nl, partList, rectPts, sectionH, sectionV, woodVolume, type Door, type Pane, type Part, type Pt, type Rect, type Span,
+  acrossAt, type Detail, glassList, leafWeight, LT, nl, partList, rectPts, sectionH, sectionV, woodVolume, type Door, type Pane, type Part, type Pt, type Rect, type Span, uprightAt,
 } from "@/lib/tekening/model";
 
 /**
@@ -93,7 +93,7 @@ const roundRect = (r: Rect, q: number): Pt[] =>
 
 function front(v: View, d: Door) {
   const items = [
-    ...d.parts.filter((p) => (p.y0 < 60 || p.group === "Zijlicht" || p.group === "Bovenlicht" || (p.leaf && p.group !== "Kozijn" && p.y0 < 128)) && !p.hidden && p.group !== "Glaslatten").map((p) => ({ y: p.y0, p, g: null as Pane | null })),
+    ...d.parts.filter((p) => (p.y0 < 60 || p.group === "Zijlicht" || p.group === "Bovenlicht" || (p.leaf && p.group !== "Kozijn" && p.y0 < 128)) && !p.hidden && p.group !== "Glaslatten").map((p) => ({ y: p.y0 + (p.name === "Hoekstuk met boog" ? 0.5 : 0), p, g: null as Pane | null })), // corner pieces sit behind the frame of the leaf
     ...d.glass.map((g) => ({ y: g.y, p: null as Part | null, g })),
   ].sort((a, b) => b.y - a.y);
   for (const { p, g } of items) {
@@ -102,12 +102,12 @@ function front(v: View, d: Door) {
       for (const c of p.cuts) if (c.r[2] - c.r[0] < 5 && c.y0 < 0) v.line([(c.r[0] + c.r[2]) / 2, p.r[1]], [(c.r[0] + c.r[2]) / 2, p.r[3]], "dun");
       continue;
     }
-    if (p) { v.poly([p.round ? roundRect(p.r, p.round) : rectPts(p.r)], "zicht", ["Roeden", "Staven", "Beslag in hout"].includes(p.group) ? WOOD : LIGHT); continue; }
+    if (p) { v.poly([p.poly ?? (p.round ? roundRect(p.r, p.round) : rectPts(p.r))], "zicht", ["Roeden", "Staven", "Beslag in hout"].includes(p.group) ? WOOD : LIGHT); continue; }
     if (!g) continue;
     const [a, b, c, e] = g.r, s = g.glass === "blokjes" ? 45 : 24;
-    v.rect(g.r, "zicht", glassFill(g));
-    if (wavy(g) && !g.across) for (let x = a + s; x < c - 2; x += s) v.line([x, b], [x, e], "dun");
-    if (g.across || g.glass === "blokjes") for (let z = b + s; z < e - 2; z += s) v.line([a, z], [c, z], "dun");
+    v.poly([g.poly ?? rectPts(g.r)], "zicht", glassFill(g));
+    if (wavy(g) && !g.across) for (let x = a + s; x < c - 2; x += s) for (const [p, q] of uprightAt(g, x)) v.line([x, p], [x, q], "dun");
+    if (g.across || g.glass === "blokjes") for (let z = b + s; z < e - 2; z += s) for (const [p, q] of acrossAt(g, z)) v.line([p, z], [q, z], "dun");
   }
   for (const l of d.leaves) {
     const [x0, z0, x1, z1] = l.r, m = (z0 + z1) / 2;
@@ -118,7 +118,8 @@ function front(v: View, d: Door) {
       for (const q of [25, -25]) v.line([tip, m], [tip - s * 60, m + q]);
     } else if (l.axis !== undefined && l.free !== undefined) {
       v.line([l.free, z0], [l.axis, m], "as");
-      v.line([l.free, z1], [l.axis, m], "as");
+      // With a round top the line ends where the leaf stops being straight.
+      v.line([l.free, d.parts.some((p) => p.name.startsWith("Boogsegment met")) ? z1 - (x1 - x0) / 2 : z1], [l.axis, m], "as");
     }
   }
   const [a, b] = extent(d);
@@ -151,16 +152,16 @@ function horizontal(v: View, d: Door) {
   const flip = (loops: Pt[][]) => loops.map((l) => l.map(([x, y]): Pt => [x, -y])), w = slack(d);
   if (d.hasOpening) for (const [a, b] of [[-w - 160, -w], [d.W + w, d.W + w + 160]]) v.rect([a, -d.wy[1], b, -d.wy[0]], "snij", WALL);
   for (const p of d.parts) drawSection(v, p, flip(sectionH(p, d.hz)));
-  for (const g of d.glass) if (g.r[1] < d.hz && d.hz < g.r[3]) glassSection(v, g, g.r[0], g.r[2], (x, y) => [x, -y]);
+  for (const g of d.glass) for (const [a, b] of acrossAt(g, d.hz)) glassSection(v, g, a, b, (x, y) => [x, -y]);
 }
 function vertical(v: View, d: Door, x: number) {
   if (d.hasOpening) v.rect([d.wy[0], d.H + slack(d), d.wy[1], d.H + slack(d) + 200], "snij", WALL);
   else v.rect([-90, d.H, 150, d.H + 80], "snij", WALL);
   v.line([Math.min(-120, d.wy[0] - 30), 0], [d.wy[1] + 80, 0], "snij");
   for (const p of d.parts) drawSection(v, p, sectionV(p, x));
-  for (const g of d.glass) if (g.r[0] < x && x < g.r[2]) {
-    if (g.across) glassSection(v, { ...g, across: false }, g.r[1], g.r[3], (z, y) => [y, z]);
-    else { const q = wavy(g) ? -0.8 : 0; v.rect([g.y + q, g.r[1], g.y + (wavy(g) ? 7 : 8), g.r[3]], "zicht", glassFill(g)); }
+  for (const g of d.glass) for (const [a, b] of uprightAt(g, x)) {
+    if (g.across) glassSection(v, { ...g, across: false }, a, b, (z, y) => [y, z]);
+    else { const q = wavy(g) ? -0.8 : 0; v.rect([g.y + q, a, g.y + (wavy(g) ? 7 : 8), b], "zicht", glassFill(g)); }
   }
 }
 /** Rows of dimensions under a view. A line that would cross the numbers of the first row stays short. */
@@ -176,6 +177,11 @@ function frontDims(v: View, d: Door) {
   rows(v, d.hd, 0, 6, 6.5);
   d.vd.forEach((c, i) => v.chain(c, edge - (6 + i * 6.5) * k, true, edge));
   d.hTop.forEach((s) => v.dim(s, high + 6 * k, false, high));
+  for (const { c, r, deg } of d.radii) {
+    const a = (deg * Math.PI) / 180, end: Pt = [c[0] + r * Math.cos(a), c[1] + r * Math.sin(a)], m = 1.5 * k;
+    v.line(c, end, "maat"); v.line([c[0] - m, c[1]], [c[0] + m, c[1]], "maat"); v.line([c[0], c[1] - m], [c[0], c[1] + m], "maat");
+    v.text([(c[0] + end[0]) / 2, (c[1] + end[1]) / 2 + k], `R ${nl(r)}`, 2, "c");
+  }
   v.chain(d.vRight, right + 7 * k, true, right);
 }
 
