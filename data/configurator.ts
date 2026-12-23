@@ -710,9 +710,44 @@ export type PhotoRoom = {
   use?: "breed" | "vrij";
   /** Free-standing: the camera of the render, in metres; the divider starts at the wall (x = 0) and runs along x. */
   cam?: { pos: [number, number, number]; look: [number, number, number]; fov: number };
+  /** Built from two layers, so the opening is cut to size in a wide, closed wall; see fitPlates(). */
+  plates?: Plates;
+  /** Set by fitPlates(): the wall's front plane (z, metres), the fitting space around a frame (pixels) and the size of the back layer. */
+  front?: number;
+  play?: number;
+  backScale?: number;
+};
+/**
+ * A room in two layers: `src` of the room is the closed wall with floor and
+ * ceiling, `back` the whole room behind it. Pixels unless noted otherwise.
+ */
+export type Plates = {
+  back: string;
+  backW: number;
+  backH: number;
+  /** Vanishing point of the back layer. */
+  backVx: number;
+  backVy: number;
+  /** Where the ceiling meets the wall at the back. */
+  backCeiling: number;
+  /** Size of the back layer relative to the wall layer. */
+  backScale: number;
+  /** Lines where the wall meets ceiling and floor, and the middle of the free wall. */
+  ceiling: number;
+  floor: number;
+  mid: number;
+  /** Metres: height of the wall, eye height, distance to the wall and thickness of the wall. */
+  wallH: number;
+  eye: number;
+  dist: number;
+  thick: number;
 };
 export const PHOTO_ROOMS: PhotoRoom[] = [
-  { id: "beton", name: "Gietvloer", sub: "Stuc en gietvloer, tuin achter", src: "/images/configurator/beton.jpg", w: 864, h: 1152, x0: 240, y0: 198, x1: 630, y1: 1001, vx: 432, vy: 640, openH: 2.6, fov: 58, light: "tegenlicht" },
+  // The opening in here is set by fitPlates(); x0 to y1 are only the starting size.
+  {
+    id: "beton", name: "Gietvloer", sub: "Stuc en gietvloer, tuin achter", src: "/images/configurator/gietvloer-wand.webp", w: 1920, h: 1080, x0: 768, y0: 282, x1: 1012, y1: 884, vx: 890, vy: 564, openH: 2.334, fov: 53, light: "tegenlicht",
+    plates: { back: "/images/configurator/gietvloer-kamer.webp", backW: 1443, backH: 1080, backVx: 768, backVy: 493, backCeiling: 225, backScale: 0.7, ceiling: 123, floor: 884, mid: 890, wallH: 2.95, eye: 1.24, dist: 4.2, thick: 0.22 },
+  },
   { id: "landhuis", name: "Landhuis", sub: "Eiken balken en brede planken", src: "/images/configurator/landhuis.jpg", w: 864, h: 1152, x0: 247, y0: 218, x1: 612, y1: 1046, vx: 430, vy: 600, openH: 2.45, fov: 58, light: "tegenlicht" },
   { id: "herenhuis", name: "Herenhuis", sub: "Visgraat en hoge ramen", src: "/images/configurator/herenhuis.jpg", w: 864, h: 1152, x0: 252, y0: 252, x1: 609, y1: 983, vx: 440, vy: 590, openH: 2.5, fov: 58, light: "zijlicht" },
   // Rendered for the configurator (Blender, 23-12-2026): a wide opening, and a free space for a room divider.
@@ -728,7 +763,7 @@ const WIDE_FROM = 1600;
 const FREE_MAX = 4300;
 /** Photo rooms that suit the uitvoering and the size of the opening. */
 export const photoRoomsFor = (s: Pick<ConfigState, "exec" | "width">) =>
-  PHOTO_ROOMS.filter((r) => (s.exec === "roomdivider" ? r.use === "vrij" && s.width <= FREE_MAX : r.use === (s.width >= WIDE_FROM ? "breed" : undefined)));
+  PHOTO_ROOMS.filter((r) => (s.exec === "roomdivider" ? r.use === "vrij" && s.width <= FREE_MAX : !!r.plates || r.use === (s.width >= WIDE_FROM ? "breed" : undefined)));
 function roomFor(s: ConfigState): ConfigState["room"] {
   return (ROOMS.find((r) => r.id === s.room) ?? photoRoomsFor(s).find((r) => r.id === s.room) ?? photoRoomsFor(s)[0] ?? ROOMS[0]).id;
 }
@@ -741,6 +776,25 @@ function roomFor(s: ConfigState): ConfigState["room"] {
 export function fitPhoto(p: PhotoRoom, widthMm: number, heightMm: number): PhotoRoom {
   const mid = Math.round(((p.y1 - p.y0) * widthMm) / heightMm), k = mid / (p.x1 - p.x0);
   return { ...p, openH: heightMm / 1000, x1: p.x0 + mid, w: p.w + mid - (p.x1 - p.x0), vx: p.x0 + (p.vx - p.x0) * k };
+}
+
+/**
+ * A room in layers with the opening at the visitor's size. The wall keeps its
+ * scale, so the opening really grows and shrinks in it; only for an opening
+ * that would reach the ceiling the whole wall becomes higher (and wider).
+ */
+export function fitPlates(p: PhotoRoom, s: Pick<ConfigState, "exec" | "frame" | "width" | "height">): PhotoRoom {
+  const q = p.plates!, W = s.width / 1000, H = s.height / 1000, wallH = Math.max(q.wallH, H + 0.3);
+  const k = wallH / (q.floor - q.ceiling), dist = (q.dist * wallH) / q.wallH, half = W / 2 / k;
+  const y0 = q.floor - H / k, vy = q.floor - q.eye / k;
+  // The back layer has to fill the opening down to the floor, also a very wide one; above it the ceiling is drawn on.
+  const backScale = Math.max((q.backScale * q.wallH) / wallH, half / Math.min(q.backVx, q.backW - q.backVx), (q.floor - vy) / (q.backH - q.backVy));
+  const framed = (s.exec === "draaideur" || s.exec === "taatsdeur") && s.frame !== "geen";
+  return {
+    ...p, x0: q.mid - half, x1: q.mid + half, y0, y1: q.floor, vx: q.mid, vy, openH: H,
+    fov: (2 * Math.atan(((p.h / 2) * k) / dist) * 180) / Math.PI,
+    front: 0.07, play: framed ? 0.01 / k : 0, backScale,
+  };
 }
 
 export const PRICING: { enabled: boolean; currency: "EUR"; calc: (s: ConfigState) => Prijs } = {

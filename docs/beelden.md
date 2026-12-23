@@ -39,6 +39,7 @@ Aangeleverd door de eigenaar in de Claude-sessie van 13-12-2026 ("gebruik deze f
 | `landhuis.jpg` | Landhuis (eiken balken, brede planken) | eigen beeld van de eigenaar |
 | `herenhuis.jpg` | Herenhuis (visgraat, hoge ramen) | eigen beeld van de eigenaar |
 | `keuken.jpg` | Keuken (smalle doorgang, gietvloer) | eigen beeld van de eigenaar |
+| `gietvloer-wand.webp`, `gietvloer-kamer.webp` | Gietvloer in lagen (brede dichte wand; hele kamer erachter), vervangt `beton.jpg` in de configurator | met AI (Canva) gemaakt op basis van `beton.jpg` van de eigenaar, 23-12-2026; sfeerbeeld |
 | `breed.jpg` | Brede opening (leemstuc, eiken vloer), 1500 × 1280 px | eigen 3D-render (Blender, 23-12-2026), geen beeld van derden |
 | `vrij.jpg` | Vrije ruimte voor roomdividers, 1500 × 1280 px | eigen 3D-render (Blender, 23-12-2026), geen beeld van derden |
 

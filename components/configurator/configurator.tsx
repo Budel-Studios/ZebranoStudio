@@ -9,7 +9,7 @@ import { InfoPanel } from "@/components/configurator/info-panel";
 import { Arrow } from "@/components/ui/arrow";
 import { button } from "@/components/ui/button";
 import {
-  configCode, defaultSize, designDefaults, DESIGNS, drawnLight, EXECS, execsFor, encodeState, fitPhoto, framesFor, freeSide, getDesign, getPhotoRoom, GLASS,
+  configCode, defaultSize, designDefaults, DESIGNS, drawnLight, EXECS, execsFor, encodeState, fitPhoto, fitPlates, framesFor, freeSide, getDesign, getPhotoRoom, GLASS,
   glassFor, GRAINS, handlesFor, layout, lightRegions, limits, materialOf, panelRange, METALS, nameOf,
   isArched, normalize, OPEN_QUESTIONS, PATTERNS, photoRoomsFor, RELIEFS, ROOMS, RULES, SHEENS, showsMetal, speciesFor, summaryRows, visibleSteps, woodName,
   type ConfigState, type Design, type Option, type PhotoRoom, type Region,
@@ -234,6 +234,133 @@ function PhotoBackdrop({ base, fit, arched }: { base: PhotoRoom; fit: PhotoRoom;
   return <canvas ref={ref} role="img" aria-label={`Ruimte: ${base.sub.toLowerCase()}`} className="absolute inset-0 size-full select-none" />;
 }
 
+/** Pixels of the backdrop per pixel of the layers, for sharp screens. */
+const PLATE_RES = 1.4;
+
+/** A room in layers (see fitPlates): the room behind, the sides of the opening, and in front the wall with the opening cut out. */
+function drawPlates(ctx: CanvasRenderingContext2D, wall: HTMLImageElement, back: HTMLImageElement, fit: PhotoRoom, arched: boolean) {
+  const p = fit.plates!, play = fit.play ?? 0, x0 = fit.x0 + play, x1 = fit.x1 - play, y0 = fit.y0 + play, y1 = fit.y1, r = (x1 - x0) / 2;
+  const k = fit.openH / (fit.y1 - fit.y0), dist = (fit.h / 2 / Math.tan((fit.fov * Math.PI) / 360)) * k;
+  /** From the front of the wall to its back, seen in perspective. */
+  const deep = dist / (dist + p.thick), at = (x: number, y: number): [number, number] => [fit.vx + (x - fit.vx) * deep, fit.vy + (y - fit.vy) * deep];
+  const poly = (c: CanvasRenderingContext2D, pts: Array<[number, number]>) => {
+    c.beginPath();
+    pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+    c.closePath();
+  };
+  ctx.setTransform(PLATE_RES, 0, 0, PLATE_RES, 0, 0);
+  const b = fit.backScale ?? 1;
+  const top = fit.vy - p.backVy * b;
+  if (top > 0) {
+    // Above the picture of the room (a very high opening) its ceiling runs on, mirrored so it joins without a seam.
+    ctx.save();
+    ctx.translate(0, top + 1);
+    ctx.scale(1, -1);
+    ctx.drawImage(back, 0, 0, p.backW, p.backCeiling, fit.vx - p.backVx * b, 0, p.backW * b, Math.max(top, p.backCeiling * b));
+    ctx.restore();
+  }
+  ctx.drawImage(back, fit.vx - p.backVx * b, top, p.backW * b, p.backH * b);
+
+  // The wall on its own canvas, so the opening can be cut out of it.
+  const layer = document.createElement("canvas");
+  layer.width = ctx.canvas.width;
+  layer.height = ctx.canvas.height;
+  const w = layer.getContext("2d", { willReadFrequently: true })!;
+  w.scale(PLATE_RES, PLATE_RES);
+  w.drawImage(wall, 0, 0, fit.w, fit.h);
+  /** Colour of the wall beside a point, a bit lighter or darker. */
+  const tone = (x: number, y: number, f: number) => {
+    const d = w.getImageData(Math.round(x * PLATE_RES), Math.round(y * PLATE_RES), 12, 12).data, c = [0, 0, 0];
+    for (let i = 0; i < d.length; i += 4) for (let q = 0; q < 3; q++) c[q] += d[i + q] / (d.length / 4);
+    return `rgb(${c.map((v) => Math.min(255, Math.round(v * f))).join(",")})`;
+  };
+  const side = (x: number, from: number, to: number) => {
+    const g = ctx.createLinearGradient(x, 0, at(x, 0)[0], 0);
+    g.addColorStop(0, tone(x < fit.vx ? x - 24 : x + 12, (y0 + y1) / 2, from));
+    g.addColorStop(1, tone(x < fit.vx ? x - 24 : x + 12, (y0 + y1) / 2, to));
+    return g;
+  };
+  if (arched) {
+    const ring = (f: number) => {
+      const [cx, cy] = [fit.vx + ((x0 + x1) / 2 - fit.vx) * f, fit.vy + (y0 + r - fit.vy) * f], base = fit.vy + (y1 - fit.vy) * f;
+      ctx.moveTo(cx - r * f, base);
+      ctx.lineTo(cx - r * f, cy);
+      ctx.arc(cx, cy, r * f, Math.PI, 0);
+      ctx.lineTo(cx + r * f, base);
+      ctx.closePath();
+    };
+    const g = ctx.createLinearGradient(x0, 0, x1, 0);
+    [[0, 1.05], [0.3, 0.9], [0.7, 0.86], [1, 0.95]].forEach(([o, f]) => g.addColorStop(o, tone(o < 0.5 ? x0 - 24 : x1 + 12, (y0 + y1) / 2, f)));
+    ctx.beginPath();
+    ring(1);
+    ring(deep);
+    ctx.fillStyle = g;
+    ctx.fill("evenodd");
+  } else {
+    const quads: Array<[Array<[number, number]>, string | CanvasGradient]> = [
+      [[[x0, y0], [x1, y0], at(x1, y0), at(x0, y0)], tone((x0 + x1) / 2, y0 - 20, 0.87)],
+      [[[x0, y0], at(x0, y0), at(x0, y1), [x0, y1]], side(x0, 1.04, 1.1)],
+      [[[x1, y0], at(x1, y0), at(x1, y1), [x1, y1]], side(x1, 0.93, 1)],
+    ];
+    for (const [pts, fill] of quads) {
+      poly(ctx, pts);
+      ctx.fillStyle = fill;
+      ctx.fill();
+    }
+  }
+
+  // Cut the opening, and let the floor behind run on into the floor in front.
+  w.globalCompositeOperation = "destination-out";
+  w.beginPath();
+  w.moveTo(x0, y1);
+  if (arched) w.arc((x0 + x1) / 2, y0 + r, r, Math.PI, 0);
+  else {
+    w.lineTo(x0, y0);
+    w.lineTo(x1, y0);
+  }
+  w.lineTo(x1, y1);
+  w.closePath();
+  w.fill();
+  const run = Math.min(100, fit.vy + (p.backH - p.backVy) * b - y1);
+  for (let y = 0; y < run; y += 1 / PLATE_RES) {
+    const spread = 1 + (y + 1) / (y1 - fit.vy), l = fit.vx + (x0 - fit.vx) * spread, e = fit.vx + (x1 - fit.vx) * spread, soft = Math.min((e - l) / 2, 2 + y * 0.9);
+    const a = (0.5 + 0.5 * Math.cos((Math.PI * y) / run)).toFixed(3), g = w.createLinearGradient(l, 0, e, 0), s = soft / (e - l);
+    g.addColorStop(0, "rgba(0,0,0,0)");
+    g.addColorStop(s, `rgba(0,0,0,${a})`);
+    g.addColorStop(1 - s, `rgba(0,0,0,${a})`);
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    w.fillStyle = g;
+    w.fillRect(l, y1 + y, e - l, 1 / PLATE_RES);
+  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.drawImage(layer, 0, 0);
+}
+
+const loadImage = (src: string) =>
+  new Promise<HTMLImageElement>((ok, fail) => {
+    const img = new Image();
+    img.onload = () => ok(img);
+    img.onerror = fail;
+    img.src = src;
+  });
+
+function PlatesBackdrop({ fit, arched }: { fit: PhotoRoom; arched: boolean }) {
+  const ref = useRef<HTMLCanvasElement>(null), [img, setImg] = useState<HTMLImageElement[] | null>(null);
+  const wall = fit.src, back = fit.plates!.back;
+  useEffect(() => {
+    let alive = true;
+    Promise.all([loadImage(wall), loadImage(back)]).then((i) => alive && setImg(i)).catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [wall, back]);
+  useEffect(() => {
+    const ctx = ref.current?.getContext("2d");
+    if (ctx && img) drawPlates(ctx, img[0], img[1], fit, arched);
+  }, [img, fit, arched]);
+  return <canvas ref={ref} width={Math.round(fit.w * PLATE_RES)} height={Math.round(fit.h * PLATE_RES)} role="img" aria-label={`Ruimte: ${fit.sub.toLowerCase()}`} className="absolute inset-0 size-full select-none" />;
+}
+
 export function Configurator({ initial }: { initial: Partial<ConfigState> | null }) {
   const router = useRouter();
   const [s, setS] = useState<ConfigState>(() => normalize(initial ?? {}));
@@ -317,14 +444,16 @@ export function Configurator({ initial }: { initial: Partial<ConfigState> | null
   }, []);
 
   const room = getPhotoRoom(s.room);
-  const photo = useMemo(() => (room && !room.cam ? fitPhoto(room, s.width, s.height) : room), [room, s.width, s.height]);
+  const photo = useMemo(() => (!room || room.cam ? room : room.plates ? fitPlates(room, { exec: s.exec, frame: s.frame, width: s.width, height: s.height }) : fitPhoto(room, s.width, s.height)), [room, s.exec, s.frame, s.width, s.height]);
   const frameStyle = useMemo(() => {
     if (!photo || !stage.w) return undefined;
     // Cover the stage where possible, but never crop the opening (with room for a sliding door's run).
     const runW = (photo.x1 - photo.x0) * (s.exec === "schuifdeur" ? 2.6 : photo.cam ? 1 : 1.2);
     // Keep the opening between the room buttons (top) and the summary (bottom).
     const padTop = 56, padBottom = 70, band = Math.max(120, stage.h - padTop - padBottom);
-    const scale = Math.min(Math.max(stage.w / photo.w, stage.h / photo.h), band / (photo.y1 - photo.y0), stage.w / runW);
+    const cover = Math.max(stage.w / photo.w, stage.h / photo.h), openH = photo.y1 - photo.y0;
+    // A room in layers has wall to spare: come closer until the opening fills the view, but never show the edge of the picture.
+    const scale = photo.plates ? Math.max(cover, Math.min((band * 0.68) / openH, stage.w / runW)) : Math.min(cover, band / openH, stage.w / runW);
     const w = photo.w * scale, h = photo.h * scale;
     const place = (size: number, box: number, focus: number, at: number) =>
       size <= box ? (box - size) / 2 : Math.min(0, Math.max(box - size, at - focus * scale));
@@ -368,9 +497,7 @@ export function Configurator({ initial }: { initial: Partial<ConfigState> | null
             <img src={photo.src} alt="" aria-hidden className="absolute inset-0 size-full scale-110 object-cover opacity-70 blur-2xl" />
           )}
           <div ref={frameRef} className="absolute inset-0" style={frameStyle}>
-            {photo && (
-              <PhotoBackdrop base={room!} fit={photo} arched={isArched(s)} />
-            )}
+            {photo && (photo.plates ? <PlatesBackdrop fit={photo} arched={isArched(s)} /> : <PhotoBackdrop base={room!} fit={photo} arched={isArched(s)} />)}
             <canvas ref={canvasRef} className={cn("absolute inset-0 size-full", room3d && "cursor-grab touch-none active:cursor-grabbing")}
               aria-label={room3d ? "3D-weergave van je deur. Sleep om rond te kijken." : "Je deur in de gekozen ruimte."} />
           </div>

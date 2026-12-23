@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import {
-  archRing, byId, fitPhoto, getDesign, getPhotoRoom, GLASS, isArched, layout, lightRegions, METALS, ROOMS, RULES, SHEENS, SLIM_DIVIDER,
+  archRing, byId, fitPhoto, fitPlates, getDesign, getPhotoRoom, GLASS, isArched, layout, lightRegions, METALS, ROOMS, RULES, SHEENS, SLIM_DIVIDER,
   type ConfigState, type GlassId, type PhotoRoom, type Region, type Room,
 } from "@/data/configurator";
 import {
@@ -110,7 +110,7 @@ export class ConfiguratorScene {
     const prev = this.s;
     this.s = s;
     const p = getPhotoRoom(s.room);
-    this.photo = p && !p.cam ? fitPhoto(p, s.width, s.height) : p;
+    this.photo = !p || p.cam ? p : p.plates ? fitPlates(p, s) : fitPhoto(p, s.width, s.height);
     this.build();
     // Re-frame only when the size of the scene changed, so a material change keeps the view.
     if (!prev || prev.width !== s.width || prev.height !== s.height || prev.exec !== s.exec || prev.mount !== s.mount || prev.room !== s.room) this.frame();
@@ -255,8 +255,8 @@ export class ConfiguratorScene {
     const fpx = p.h / 2 / Math.tan((p.fov * Math.PI) / 360);
     const cx = -((p.x0 + p.x1) / 2 - p.vx) * k, cy = (p.y1 - p.vy) * k;
     const cam = this.camera;
-    cam.position.set(cx, cy, fpx * k);
-    cam.lookAt(cx, cy, 0);
+    cam.position.set(cx, cy, fpx * k + (p.front ?? 0));
+    cam.lookAt(cx, cy, -1);
     const fullW = 2 * Math.max(p.vx, p.w - p.vx), fullH = 2 * Math.max(p.vy, p.h - p.vy);
     cam.fov = (2 * Math.atan(fullH / 2 / fpx) * 180) / Math.PI;
     cam.setViewOffset(fullW, fullH, fullW / 2 - p.vx, fullH / 2 - p.vy, p.w, p.h);
@@ -271,16 +271,20 @@ export class ConfiguratorScene {
     const W = s.width / 1000, H = s.height / 1000;
     this.doorGroup.position.x = 0;
     this.catcherIn.scale.x = p.cam ? 10 : W;
+    // In a layered room the furniture stands 1.4 m behind the wall: no shadow over it.
+    this.catcherIn.scale.y = p.plates ? 0.4 : 1;
+    this.catcherIn.position.z = p.plates ? -0.6 : -1.5;
     // In the wall: the leaf disappears where the opening ends.
     this.renderer.clippingPlanes =
-      s.exec === "schuifdeur" && s.mount === "in"
+      s.exec === "schuifdeur" && s.mount === "in" && !p.plates
         ? [new THREE.Plane(new THREE.Vector3(1, 0, 0), W / 2), new THREE.Plane(new THREE.Vector3(-1, 0, 0), W / 2)]
         : [];
     if (p.cam) {
       // The render has a ceiling at a fixed height; the divider always reaches it, in its own proportions.
       this.buildDoor(() => {}, (W * p.openH) / H, p.openH, true);
       this.doorGroup.position.x = (W * p.openH) / H / 2;
-    } else this.buildDoor(() => {}, W, H, true);
+    } else if (p.plates) this.buildDoor((w, h, arched) => this.wallMask(w, h, !!arched, p.front!), W, H);
+    else this.buildDoor(() => {}, W, H, true);
     const back = p.light === "tegenlicht";
     this.hemi.color.set(0xfffaf2);
     this.hemi.groundColor.set(0xb8ab98);
@@ -290,9 +294,29 @@ export class ConfiguratorScene {
     this.sun.intensity = back ? 1.7 : 2.1;
     this.sun.position.set(back ? -0.8 : -1.6, 5, 3.2);
     this.sun.target.position.set(0, 0, 0.5);
+    // The daylight of this room comes in from the front right.
+    if (p.plates) this.sun.position.set(2.4, 4.4, 3.4);
     this.lamp.intensity = 0;
     this.scene.environmentIntensity = 0.7;
     this.anim.forEach((f) => f(this.openT));
+  }
+
+  /** The wall of a layered room, invisible itself: it hides what is behind it and catches the shadow of the door. */
+  private wallMask(w: number, h: number, arched: boolean, z: number) {
+    const shape = new THREE.Shape([[-9, 0], [9, 0], [9, 6], [-9, 6]].map(([x, y]) => new THREE.Vector2(x, y)));
+    const hole = new THREE.Path().moveTo(-w / 2, 0);
+    if (arched) hole.lineTo(-w / 2, h - w / 2).absarc(0, h - w / 2, w / 2, Math.PI, 0, true);
+    else hole.lineTo(-w / 2, h).lineTo(w / 2, h);
+    hole.lineTo(w / 2, 0);
+    shape.holes.push(hole as THREE.Path);
+    const g = this.track(new THREE.ShapeGeometry(shape, 48));
+    const mask = new THREE.Mesh(g, this.mat("wallMask", () => new THREE.MeshBasicMaterial({ colorWrite: false })));
+    const shadow = new THREE.Mesh(g, this.mat("wallShadow", () => new THREE.ShadowMaterial({ opacity: 0.15 })));
+    mask.renderOrder = -1;
+    mask.position.z = z - 0.001;
+    shadow.position.z = z;
+    shadow.receiveShadow = true;
+    this.roomGroup.add(mask, shadow);
   }
 
   /* ---------------- materials ---------------- */
