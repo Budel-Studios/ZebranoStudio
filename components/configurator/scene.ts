@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import {
-  byId, getDesign, getPhotoRoom, GLASS, METALS, ROOMS, RULES, SHEENS, SLIM_DIVIDER, type ConfigState, type GlassId, type PhotoRoom, type Room,
+  byId, fitPhoto, getDesign, getPhotoRoom, GLASS, layout, lightRegions, METALS, ROOMS, RULES, SHEENS, SLIM_DIVIDER,
+  type ConfigState, type GlassId, type PhotoRoom, type Region, type Room,
 } from "@/data/configurator";
 import {
   mottled, parquetCanvas, planksCanvas, reliefCanvas, tilesCanvas, woodCanvas, type RGB,
@@ -102,10 +103,11 @@ export class ConfiguratorScene {
   update(s: ConfigState) {
     const prev = this.s;
     this.s = s;
-    this.photo = getPhotoRoom(s.room);
+    const p = getPhotoRoom(s.room);
+    this.photo = p && !p.cam ? fitPhoto(p, s.width, s.height) : p;
     this.build();
     // Re-frame only when the size of the scene changed, so a material change keeps the view.
-    if (!prev || prev.width !== s.width || prev.height !== s.height || prev.exec !== s.exec || prev.leaves !== s.leaves || prev.mount !== s.mount || prev.side !== s.side) this.frame();
+    if (!prev || prev.width !== s.width || prev.height !== s.height || prev.exec !== s.exec || prev.mount !== s.mount || prev.room !== s.room) this.frame();
     this.dirty = true;
   }
 
@@ -144,14 +146,24 @@ export class ConfiguratorScene {
 
   private frame() {
     if (!this.s) return;
-    const W = (this.s.width / 1000) * (this.s.side === "vast" ? 2 : 1), H = this.s.height / 1000;
-    const fitW = this.s.exec === "schuifdeur" ? W * 2 : W;
+    const W = this.s.width / 1000, H = this.s.height / 1000;
+    const fitW = this.s.exec === "schuifdeur" ? W + layout(this.s).leafW / 1000 : W;
+    // A divider stands against the left wall, see build().
+    this.view.tx = this.s.exec === "roomdivider" ? this.dividerX(W) : 0.35;
     const tan = Math.tan((this.camera.fov * Math.PI) / 360);
     const a = this.camera.aspect;
     const byH = (Math.min(H, 2.8) * 1.85) / (2 * tan);
     const byW = (fitW * 1.9) / (2 * tan * a);
     this.view.ty = Math.min(H, 2.6) * 0.47;
     this.view.dist = Math.max(byH, byW, 2.6) + 0.2;
+  }
+
+  private roomHalf(reach: number) {
+    return Math.max(3.6, reach + 2.5);
+  }
+  /** Centre of a free-standing divider that starts at the left wall. */
+  private dividerX(W: number) {
+    return -this.roomHalf(W / 2 + 0.25) + W / 2;
   }
 
   private loop = (ts: number) => {
@@ -170,8 +182,8 @@ export class ConfiguratorScene {
     } else if (this.dirty) {
       const v = this.view, b = this.bounds;
       const r = v.dist * v.zoom;
-      const maxAz = Math.asin(Math.min(0.95, (b.half - 0.35) / r));
-      v.az = Math.max(-maxAz, Math.min(maxAz, v.az));
+      const az = (room: number) => Math.asin(Math.max(0, Math.min(0.95, room / r)));
+      v.az = Math.max(-az(b.half - 0.35 + v.tx), Math.min(az(b.half - 0.35 - v.tx), v.az));
       const maxPol = Math.asin(Math.min(0.9, Math.max(0.02, (b.wallH - 0.2 - v.ty) / r)));
       v.pol = Math.max(-0.04, Math.min(maxPol, v.pol));
       this.camera.position.set(v.tx + Math.sin(v.az) * Math.cos(v.pol) * r, v.ty + Math.sin(v.pol) * r, Math.cos(v.az) * Math.cos(v.pol) * r);
@@ -223,6 +235,15 @@ export class ConfiguratorScene {
    * opening centred on x = 0 with its bottom on the floor (y = 0).
    */
   private photoCamera(p: PhotoRoom) {
+    if (p.cam) {
+      this.camera.clearViewOffset();
+      this.camera.aspect = p.w / p.h;
+      this.camera.fov = p.cam.fov;
+      this.camera.position.set(...p.cam.pos);
+      this.camera.lookAt(...p.cam.look);
+      this.camera.updateProjectionMatrix();
+      return;
+    }
     const k = this.photoScale(p);
     const fpx = p.h / 2 / Math.tan((p.fov * Math.PI) / 360);
     const cx = -((p.x0 + p.x1) / 2 - p.vx) * k, cy = (p.y1 - p.vy) * k;
@@ -237,21 +258,21 @@ export class ConfiguratorScene {
 
   private buildPhoto(p: PhotoRoom) {
     const s = this.s!;
-    const k = this.photoScale(p), Wo = (p.x1 - p.x0) * k, Ho = p.openH;
     this.renderer.setClearColor(0x000000, 0);
     this.catcher.visible = this.catcherIn.visible = true;
-    this.catcherIn.scale.x = Wo;
-    // The door adapts to the opening in the photo (the configured size stays in the request).
-    const fw = this.frameWidth();
-    const [W, H] =
-      s.exec === "draaideur" || s.exec === "taatsdeur" ? [Wo - 2 * fw, Ho - fw]
-      : s.exec === "schuifdeur" ? [Wo, s.mount === "in" ? Ho : Ho + 0.06]
-      : [Wo, Ho];
+    const W = s.width / 1000, H = s.height / 1000;
+    this.doorGroup.position.x = 0;
+    this.catcherIn.scale.x = p.cam ? 10 : W;
+    // In the wall: the leaf disappears where the opening ends.
     this.renderer.clippingPlanes =
       s.exec === "schuifdeur" && s.mount === "in"
-        ? [new THREE.Plane(new THREE.Vector3(1, 0, 0), Wo / 2), new THREE.Plane(new THREE.Vector3(-1, 0, 0), Wo / 2)]
+        ? [new THREE.Plane(new THREE.Vector3(1, 0, 0), W / 2), new THREE.Plane(new THREE.Vector3(-1, 0, 0), W / 2)]
         : [];
-    this.buildDoor(() => {}, W, H, true);
+    if (p.cam) {
+      // The render has a ceiling at a fixed height; the divider always reaches it, in its own proportions.
+      this.buildDoor(() => {}, (W * p.openH) / H, p.openH, true);
+      this.doorGroup.position.x = (W * p.openH) / H / 2;
+    } else this.buildDoor(() => {}, W, H, true);
     const back = p.light === "tegenlicht";
     this.hemi.color.set(0xfffaf2);
     this.hemi.groundColor.set(0xb8ab98);
@@ -370,9 +391,9 @@ export class ConfiguratorScene {
   /* ---------------- door ---------------- */
 
   /** One leaf: x 0..w, y 0..h, centred on z = 0, handle on the right. */
-  private leaf(w: number, h: number, opts: { uo?: number; handle?: boolean } = {}) {
+  private leaf(w: number, h: number, opts: { uo?: number; handle?: boolean; regions?: Region[] } = {}) {
     const d = getDesign(this.s!.design), T = d.leafT, g = new THREE.Group();
-    for (const r of d.regions(w, h, this.s!.exec)) {
+    for (const r of opts.regions ?? d.regions(w, h, this.s!.exec)) {
       const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
       if (r.k === "wood") g.add(this.box(r.w, r.h, r.t ?? T, this.wood(r.rail), cx, cy, 0, [cx - w / 2 + (opts.uo ?? 0), cy - h / 2]));
       else if (r.k === "metal") g.add(this.box(r.w, r.h, T, this.metal(), cx, cy, 0, null));
@@ -451,22 +472,40 @@ export class ConfiguratorScene {
     return getDesign(s.design).slim?.frame ?? 0.04;
   }
 
+  /**
+   * W × H is the opening in the wall (for a divider its total size). layout()
+   * divides it into the leaf, the side lights and the top light.
+   */
   private buildDoor(wall: (openW: number, openH: number) => void, W: number, H: number, inPhoto = false) {
     const s = this.s!, d = getDesign(s.design), T = d.leafT, M = this.metal();
     const G = this.doorGroup, R = this.roomGroup;
     const mirror = (o: THREE.Object3D) => (o.scale.x = -1);
+    const q = layout(s), lw = q.leafW / 1000, lh = q.leafH / 1000, left = q.left / 1000, right = q.right / 1000, up = q.top / 1000, seam = 0.004;
+    /** Side lights from x0 (width across) and the top light over the full width, standing on y0. */
+    const lights = (x0: number, y0: number, across: number, h: number, z: number) => {
+      const add = (kind: "zij" | "boven", x: number, y: number, w: number, ph: number, flip = false) => {
+        const g = this.leaf(w, ph, { handle: false, regions: lightRegions(d, kind, w, ph, s.exec), uo: x });
+        g.position.set(flip ? x + w : x, y, z);
+        if (flip) mirror(g);
+        G.add(g);
+        if (kind === "zij" && y > 0.002) G.add(this.box(w, y, T - 0.012, d.hasWood ? this.wood(true) : M, x + w / 2, y / 2, z, [0, 0]));
+      };
+      if (left) add("zij", x0, y0, left - seam, h, true);
+      if (right) add("zij", x0 + across - right + seam, y0, right - seam, h);
+      if (up) add("boven", x0, y0 + h + seam, across, up - seam);
+    };
 
     if (s.exec === "draaideur" || s.exec === "taatsdeur") {
-      const fw = this.frameWidth(), framed = fw > 0.01, n = s.leaves, side = s.side === "vast", gap = 0.004;
-      // In a photo W is the whole opening; otherwise it is the door, with the fixed panel next to it.
-      if (side && !inPhoto) W = 2 * W + gap;
-      const lw = side ? (W - gap) / 2 : n === 1 ? W : (W - 0.003) / 2;
-      wall(W + 2 * fw, H + fw);
+      const fw = this.frameWidth(), framed = fw > 0.01, hinged = s.exec === "draaideur", bare = s.frame === "geen";
+      // Around a frame there is 10 mm of fitting space, finished off in the wall.
+      const play = bare ? 0 : 0.01, oW = W - 2 * play, oH = H - play;
+      wall(oW, oH);
       if (framed) {
         const steel = s.frame === "staal" || !d.hasWood, fm = steel ? M : this.wood(), fd = 0.16, uv = steel ? null : ([0, 0] as [number, number]);
+        const iw = oW - 2 * fw, ih = oH - fw;
         // A stepped frame: the outer 20 mm stands 8 mm proud of the part next to the door.
         const jamb = (inner: number, width: number, depth: number) => {
-          const w2 = W / 2 + inner, top = H + inner, rail = steel ? M : this.wood(!!d.slim);
+          const w2 = iw / 2 + inner, top = ih + inner, rail = steel ? M : this.wood(!!d.slim);
           R.add(
             this.box(width, top + width, depth, fm, -w2 - width / 2, (top + width) / 2, 0, uv),
             this.box(width, top + width, depth, fm, w2 + width / 2, (top + width) / 2, 0, uv),
@@ -477,68 +516,54 @@ export class ConfiguratorScene {
         if (step) jamb(0, step, fd - 0.016);
         jamb(step, fw - step, fd);
       }
-      for (let i = 0; i < n; i++) {
-        const left = n === 1 ? (s.exec === "draaideur" ? s.hinge === "links" : s.pivot === "links") : i === 0;
-        const x0 = i === 0 && !(side && !left) ? -W / 2 : W / 2 - lw;
-        if (side) {
-          const panel = this.leaf(lw, H, { handle: false });
-          panel.position.x = left ? W / 2 - lw : -W / 2;
-          G.add(panel);
-        }
-        const piv = new THREE.Group();
-        const leaf = this.leaf(lw, H - 0.006, { uo: n === 2 ? (i === 0 ? -lw / 2 : lw / 2) : 0 });
-        leaf.position.y = 0.006;
-        if (s.exec === "draaideur") {
-          piv.position.set(left ? x0 : x0 + lw, 0, T / 2);
-          leaf.position.z = -T / 2;
-          if (!left) mirror(leaf);
-          piv.add(leaf);
-          if (framed)
-            for (const y of [0.22, H / 2 + 0.2, H - 0.22]) R.add(this.cyl(0.008, 0.008, 0.11, M, left ? x0 - 0.002 : x0 + lw + 0.002, y, T / 2 + 0.004, 16));
-          this.anim.push((t) => (piv.rotation.y = (left ? -1 : 1) * t * 1.5));
-        } else {
-          const a = RULES.taatsAs, off = d.slim ? 0.07 : Math.min(a.max, Math.max(a.min, lw * a.fractie));
-          piv.position.set(left ? x0 + off : x0 + lw - off, 0, 0);
-          leaf.position.x = left ? -off : off;
-          if (!left) mirror(leaf);
-          piv.add(leaf);
-          for (const y of [0.003, H - 0.003]) R.add(this.box(0.05, 0.006, 0.03, M, piv.position.x, y, 0, null));
-          this.anim.push((t) => (piv.rotation.y = (left ? -1 : 1) * t * Math.PI * 0.48));
-        }
-        G.add(piv);
+      const across = lw + left + right, x0 = -across / 2, y0 = bare ? 0.011 : 0.008, xl = x0 + left;
+      lights(x0, y0, across, lh, 0);
+      const onLeft = (hinged ? s.hinge : s.pivot) === "links", piv = new THREE.Group(), leaf = this.leaf(lw, lh);
+      leaf.position.y = y0;
+      if (!onLeft) mirror(leaf);
+      piv.add(leaf);
+      if (hinged) {
+        piv.position.set(onLeft ? xl : xl + lw, 0, T / 2);
+        leaf.position.z = -T / 2;
+        if (framed)
+          for (const y of [0.22, lh / 2 + 0.2, lh - 0.22]) R.add(this.cyl(0.008, 0.008, 0.11, M, onLeft ? xl - 0.002 : xl + lw + 0.002, y, T / 2 + 0.004, 16));
+        this.anim.push((t) => (piv.rotation.y = (onLeft ? -1 : 1) * t * 1.5));
+      } else {
+        const a = RULES.taatsAs, off = d.slim ? 0.07 : Math.min(a.max, Math.max(a.min, lw * a.fractie));
+        piv.position.set(onLeft ? xl + off : xl + lw - off, 0, 0);
+        leaf.position.x = onLeft ? -off : off;
+        for (const y of [0.003, y0 + lh + 0.002]) R.add(this.box(0.05, 0.006, 0.03, M, piv.position.x, y, 0, null));
+        this.anim.push((t) => (piv.rotation.y = (onLeft ? -1 : 1) * t * Math.PI * 0.48));
       }
+      G.add(piv);
     } else if (s.exec === "schuifdeur") {
-      const n = s.leaves, ov = RULES.schuifOverlap, inWall = s.mount === "in";
-      wall(W, inWall ? H : H - 0.03);
-      const lw = (n === 1 ? W : W / 2) + (inWall ? 0.02 : ov), z = inWall ? (inPhoto ? -0.07 : 0) : (inPhoto ? 0 : 0.07) + 0.03 + T / 2;
-      for (let i = 0; i < n; i++) {
-        const toLeft = n === 1 ? s.slide === "links" : i === 0;
-        const x0 = n === 1 ? -lw / 2 : i === 0 ? -W / 2 - (inWall ? 0.02 : ov) : 0;
-        const g = new THREE.Group();
-        const leaf = this.leaf(lw, H - 0.012, { uo: n === 2 ? (i === 0 ? -lw / 2 : lw / 2) : 0 });
-        leaf.position.y = 0.008;
-        if (!toLeft) {
-          mirror(leaf);
-          leaf.position.x = lw;
-        }
-        g.add(leaf);
-        g.position.set(x0, 0, z);
-        if (!inWall && !d.slim) for (const x of [0.12, lw - 0.12]) g.add(this.box(0.03, 0.05, 0.016, M, x, H + 0.02, 0, null));
-        const dist = (n === 1 ? W : W / 2) + (inWall ? 0.02 : 0) - 0.06;
-        this.anim.push((t) => (g.position.x = x0 + (toLeft ? -1 : 1) * t * dist));
-        G.add(g);
+      const inWall = s.mount === "in", front = inPhoto ? 0 : 0.07;
+      wall(W, H);
+      const z = inWall ? (inPhoto ? -0.07 : 0) : front + 0.03 + T / 2;
+      // The part of the opening the leaf closes; in front of the wall it overlaps all round.
+      const dw = W - left - right, dh = H - up, ov = (lw - dw) / 2, x0 = -W / 2 + left - ov, dir = s.slide === "links" ? -1 : 1;
+      lights(-W / 2, 0, W, dh, inWall ? z : front - T / 2 - 0.004);
+      const g = new THREE.Group(), leaf = this.leaf(lw, lh);
+      leaf.position.y = 0.008;
+      if (dir > 0) {
+        mirror(leaf);
+        leaf.position.x = lw;
       }
+      g.add(leaf);
+      g.position.set(x0, 0, z);
+      if (!inWall && !d.slim) for (const x of [0.12, lw - 0.12]) g.add(this.box(0.03, 0.05, 0.016, M, x, lh + 0.032, 0, null));
+      const dist = dw - 0.06 + (inWall ? 0.02 : 0);
+      this.anim.push((t) => (g.position.x = x0 + dir * t * dist));
+      G.add(g);
       if (!inWall) {
-        const reach = n === 1 ? W : W / 2;
-        const minX = n === 1 && s.slide === "rechts" ? -W / 2 - ov : -W / 2 - ov - reach;
-        const maxX = n === 1 && s.slide === "links" ? W / 2 + ov : W / 2 + ov + reach;
+        const minX = dir < 0 ? x0 - dw : x0, maxX = dir < 0 ? x0 + lw : x0 + lw + dw, top = 0.008 + lh;
         // Slim designs: the rail runs behind a wooden cover of 93 × 88 mm.
-        if (d.slim) R.add(this.box(maxX - minX + 0.048, 0.093, 0.088, this.wood(true), (minX + maxX) / 2, H + 0.0325, z + T / 2 + 0.024 - 0.044));
-        else R.add(this.box(maxX - minX + 0.04, 0.045, 0.03, M, (minX + maxX) / 2, H + 0.045, z, null));
+        if (d.slim) R.add(this.box(maxX - minX + 0.048, 0.093, 0.088, this.wood(true), (minX + maxX) / 2, top + 0.0365, z + T / 2 + 0.024 - 0.044));
+        else R.add(this.box(maxX - minX + 0.04, 0.045, 0.03, M, (minX + maxX) / 2, top + 0.049, z, null));
       }
     } else if (d.slim) {
       // Free-standing panels between floor and ceiling, no visible profiles.
-      // In a photo the divider is fitted to the opening, so the gaps shrink along.
+      // In the photo everything scales along to its ceiling.
       const n = d.slim.screen ? 1 : s.panels, gap = SLIM_DIVIDER.gap * (inPhoto ? W / (s.width / 1000) : 1), pw = (W - (n - 1) * gap) / n;
       for (let i = 0; i < n; i++) {
         const leaf = this.leaf(pw, H, { handle: false, uo: i * 0.37 });
@@ -552,7 +577,7 @@ export class ConfiguratorScene {
     } else {
       const n = s.panels, pw = W / n, pt = 0.035;
       const doorIdx = s.dDoor === "geen" ? -1 : s.dPos === "links" ? 0 : s.dPos === "rechts" ? n - 1 : Math.floor((n - 1) / 2);
-      R.add(this.box(W + 0.02, pt, 0.06, M, 0, pt / 2, 0, null), this.box(W + 0.02, pt, 0.06, M, 0, H - pt / 2, 0, null));
+      G.add(this.box(W + 0.02, pt, 0.06, M, 0, pt / 2, 0, null), this.box(W + 0.02, pt, 0.06, M, 0, H - pt / 2, 0, null));
       const ph = H - 2 * pt;
       for (let i = 0; i < n; i++) {
         const x0 = -W / 2 + i * pw;
@@ -569,7 +594,7 @@ export class ConfiguratorScene {
           leaf.position.set(x0, pt, 0);
           G.add(leaf);
         }
-        if (i > 0) R.add(this.box(0.02, ph, d.leafT + 0.006, M, x0, pt + ph / 2, 0, null));
+        if (i > 0) G.add(this.box(0.02, ph, d.leafT + 0.006, M, x0, pt + ph / 2, 0, null));
       }
     }
   }
@@ -629,10 +654,11 @@ export class ConfiguratorScene {
     const W = s.width / 1000, H = s.height / 1000;
     const divider = s.exec === "roomdivider";
     // Free wall space next to the door (sliding leaves need their run) — furniture starts beyond `reach`.
-    const reach = (s.exec === "schuifdeur" ? W * 2 + 0.2 : s.side === "vast" ? W * 2 : W) / 2 + 0.25;
-    const half = Math.max(3.6, reach + 2.5);
+    const reach = W / 2 + (s.exec === "schuifdeur" ? layout(s).leafW / 1000 + 0.1 : 0) + 0.25;
+    const half = this.roomHalf(reach);
+    this.doorGroup.position.x = divider ? this.dividerX(W) : 0;
     const wallH = divider ? H : Math.max(2.8, H + 0.4);
-    const depth = Math.max(6.5, this.view.dist + 1.2), back = 3.2, wallT = 0.14;
+    const depth = Math.max(6.5, this.view.dist + 1.2), back = divider ? 4.2 : 3.2, wallT = 0.14;
     this.bounds = { half, wallH, depth };
     const R = this.roomGroup, wm = this.wallMat(room);
 
@@ -772,7 +798,7 @@ export class ConfiguratorScene {
         this.lampPos = new THREE.Vector3(x, 1.55, z);
       }
       if (p === "plant") {
-        const x = -half + 0.5, z = 0.55;
+        const divider = this.s!.exec === "roomdivider", x = -half + (divider ? 0.7 : 0.5), z = divider ? -1.6 : 0.55; // behind a divider
         R.add(this.cyl(0.2, 0.16, 0.42, this.plain(room.id === "loft" ? "#3a3a38" : "#d9d2c6", 0.8), x, 0.21, z));
         R.add(this.cyl(0.018, 0.026, 1.05, this.plain("#5b4632", 0.9), x, 0.85, z, 10));
         const leaf = this.plain("#4c5a3a", 0.75), leaf2 = this.plain("#5f6e45", 0.75);

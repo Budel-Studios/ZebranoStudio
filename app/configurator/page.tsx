@@ -13,18 +13,18 @@ import { cn } from "@/lib/utils";
 export const metadata = pageMetadata({
   title: "Stel je deur samen in 3D",
   description:
-    "Stel je eigen Zebrano-deur samen: kies het ontwerp, de uitvoering, de maat, het hout, het glas en het beslag, bekijk hem in een ruimte naar keuze en vraag een voorstel aan.",
+    "Stel je eigen Zebrano-deur samen: kies het ontwerp en de uitvoering, vul je opening in, met of zonder zijlicht en bovenlicht, kies het hout, het glas en het beslag, bekijk hem in een ruimte naar keuze en vraag een voorstel aan.",
   path: "/configurator",
 });
 
 const STAPPEN = [
   {
     t: "Kies ontwerp en uitvoering",
-    p: "Elk ontwerp kan als draaideur, taatsdeur, schuifdeur of roomdivider. Enkel of dubbel, met de draairichting die bij je ruimte past.",
+    p: "Elk ontwerp is een enkele deur en staat standaard op taats. Je kiest hem ook als draaideur, schuifdeur of roomdivider.",
   },
   {
-    t: "Bepaal maat en materiaal",
-    p: "Geef breedte en hoogte in millimeters. Houtsoort, kleur, patroon, reliëf, glas en beslag kies je los van elkaar.",
+    t: "Vul je opening in",
+    p: "Geef de maat van de opening in de muur. Een deurblad is maximaal 1 meter breed; is je opening breder, dan komt er een zijlicht in dezelfde stijl naast. Daarna kies je hout, glas en beslag.",
   },
   {
     t: "Vraag een voorstel",
@@ -45,7 +45,7 @@ export default async function ConfiguratorPage({ searchParams }: { searchParams:
             <Eyebrow>Configurator</Eyebrow>
             <h2 className="mt-6 text-4xl leading-[1.05] sm:text-5xl">Je deur, in een ruimte naar keuze.</h2>
             <p className="mt-6 max-w-md text-lg leading-relaxed text-muted-foreground">
-              Kies een ontwerp en hoe het opengaat, stel de maat in en kies hout, glas en beslag. Je ziet je deur meteen in een
+              Kies een ontwerp en hoe het opengaat, vul de maat van je opening in en kies hout, glas en beslag. Je ziet je deur meteen in een
               interieur, open of dicht. Klopt het? Dan vraag je met één klik een voorstel aan.
             </p>
             <p className="mt-4 max-w-md text-sm text-muted-foreground">

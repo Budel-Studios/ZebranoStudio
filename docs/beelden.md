@@ -39,6 +39,8 @@ Aangeleverd door de eigenaar in de Claude-sessie van 13-12-2026 ("gebruik deze f
 | `landhuis.jpg` | Landhuis (eiken balken, brede planken) | eigen beeld van de eigenaar |
 | `herenhuis.jpg` | Herenhuis (visgraat, hoge ramen) | eigen beeld van de eigenaar |
 | `keuken.jpg` | Keuken (smalle doorgang, gietvloer) | eigen beeld van de eigenaar |
+| `breed.jpg` | Brede opening (leemstuc, eiken vloer), 1500 × 1280 px | eigen 3D-render (Blender, 23-12-2026), geen beeld van derden |
+| `vrij.jpg` | Vrije ruimte voor roomdividers, 1500 × 1280 px | eigen 3D-render (Blender, 23-12-2026), geen beeld van derden |
 
 **Herkomst bevestigd (14-12-2026):** de eigenaar heeft ze zelf gemaakt; ze mogen dus gebruikt worden. Ze dienen als sfeerbeeld in de configurator en worden nooit als echt project gepresenteerd. Een vervanger moet een frontale foto zijn van een lege opening; daarna in `PHOTO_ROOMS` de hoeken van de opening en het verdwijnpunt opnieuw opmeten.
 

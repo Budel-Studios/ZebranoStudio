@@ -7,10 +7,10 @@ import { submitAanvraag } from "@/app/contact/actions";
 import { Arrow } from "@/components/ui/arrow";
 import { button } from "@/components/ui/button";
 import {
-  canHaveSidePanel, configCode, defaultSize, designDefaults, DESIGNS, EXECS, execsFor, encodeState, FINISHES, framesFor, getDesign, getPhotoRoom, GLASS,
-  glassFor, GRAINS, handlesFor, limits, panelRange, METALS, nameOf,
-  normalize, OPEN_QUESTIONS, PATTERNS, PHOTO_ROOMS, RELIEFS, ROOMS, RULES, SHEENS, showsMetal, speciesFor, summaryRows, visibleSteps, woodName,
-  type ConfigState, type Design, type Option,
+  configCode, defaultSize, designDefaults, DESIGNS, EXECS, execsFor, encodeState, FINISHES, fitPhoto, framesFor, freeSide, getDesign, getPhotoRoom, GLASS,
+  glassFor, GRAINS, handlesFor, layout, lightRegions, limits, panelRange, METALS, nameOf,
+  normalize, OPEN_QUESTIONS, PATTERNS, photoRoomsFor, RELIEFS, ROOMS, RULES, SHEENS, showsMetal, speciesFor, summaryRows, visibleSteps, woodName,
+  type ConfigState, type Design, type Option, type PhotoRoom, type Region,
 } from "@/data/configurator";
 import { woodBase, woodCanvas, type WoodOpts } from "@/components/configurator/textures";
 import type { ConfiguratorScene } from "@/components/configurator/scene";
@@ -42,7 +42,7 @@ const ICONS: Record<string, ReactNode> = {
 
 const optCls = (on: boolean) =>
   cn(
-    "relative flex min-h-12 flex-col items-start gap-0.5 rounded-sm border bg-card p-3.5 text-left transition-[border-color,box-shadow] duration-300 ease-door hover:border-foreground/45 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-2",
+    "relative flex min-h-12 flex-col items-start gap-0.5 rounded-sm border bg-card p-3.5 text-left transition-[border-color,box-shadow] duration-300 ease-door hover:border-foreground/45 disabled:pointer-events-none disabled:opacity-40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring focus-visible:ring-offset-2",
     on && "border-foreground shadow-[inset_0_0_0_1px_var(--color-foreground)] after:absolute after:right-3 after:top-3 after:size-2 after:rounded-full after:bg-copper",
   );
 
@@ -61,11 +61,11 @@ function Group({ title, aside, note, children }: { title: string; aside?: string
 
 function Options<K extends keyof ConfigState>({
   k, list, s, set, cols = 2,
-}: { k: K; list: Option[]; s: ConfigState; set: (p: Partial<ConfigState>) => void; cols?: 1 | 2 | 3 }) {
+}: { k: K; list: Array<Option & { off?: boolean }>; s: ConfigState; set: (p: Partial<ConfigState>) => void; cols?: 1 | 2 | 3 }) {
   return (
     <div className={cn("grid gap-2", cols === 1 ? "grid-cols-1" : cols === 3 ? "grid-cols-2 min-[421px]:grid-cols-3" : "grid-cols-2")}>
       {list.map((o) => (
-        <button key={o.id} type="button" aria-pressed={String(s[k]) === o.id} onClick={() => set({ [k]: (typeof s[k] === "number" ? Number(o.id) : o.id) } as Partial<ConfigState>)} className={optCls(String(s[k]) === o.id)}>
+        <button key={o.id} type="button" aria-pressed={String(s[k]) === o.id} disabled={o.off} onClick={() => set({ [k]: (typeof s[k] === "number" ? Number(o.id) : o.id) } as Partial<ConfigState>)} className={optCls(String(s[k]) === o.id)}>
           <b className="pr-4 text-[0.9375rem] font-medium">{o.name}</b>
           {o.sub && <small className="text-[0.8125rem] leading-snug text-muted-foreground">{o.sub}</small>}
         </button>
@@ -74,28 +74,83 @@ function Options<K extends keyof ConfigState>({
   );
 }
 
+const partFill = (d: Design, s: ConfigState) => {
+  const c = `rgb(${woodBase(d.slim && !d.slim.species.includes(s.species) ? d.slim.species[0] : s.species, s.finish).join(",")})`;
+  return (r: Region) => ({ fill: r.k === "wood" || r.k === "rod" ? c : r.k === "glass" ? "#cfdcd8" : "var(--color-foreground)", fillOpacity: r.k === "glass" ? 0.75 : 1 });
+};
+
 function DesignDrawing({ d, s }: { d: Design; s: ConfigState }) {
-  const w = 0.9, h = 2.3, c = woodBase(d.slim && !d.slim.species.includes(s.species) ? d.slim.species[0] : s.species, s.finish);
+  const w = 0.9, h = 2.3, fill = partFill(d, s);
   return (
     <svg viewBox={`-0.05 -0.05 ${w + 0.1} ${h + 0.1}`} className="h-[150px] w-[76px]" aria-hidden>
-      {d.regions(w, h).map((r, i) => (
-        <rect key={i} x={r.x} y={h - r.y - r.h} width={r.w} height={r.h}
-          fill={r.k === "wood" || r.k === "rod" ? `rgb(${c.join(",")})` : r.k === "glass" ? "#cfdcd8" : "var(--color-foreground)"} fillOpacity={r.k === "glass" ? 0.75 : 1} />
-      ))}
+      {d.regions(w, h).map((r, i) => <rect key={i} x={r.x} y={h - r.y - r.h} width={r.w} height={r.h} {...fill(r)} />)}
       <rect x={0} y={0} width={w} height={h} fill="none" stroke="var(--color-foreground)" strokeWidth={0.008} />
     </svg>
   );
 }
 
-function Range({ k, label, lim, s, set }: { k: "width" | "height"; label: string; lim: [number, number]; s: ConfigState; set: (p: Partial<ConfigState>) => void }) {
+/** Front view of the opening with its sizes: which part is the door, which part is side light or top light. */
+function OpeningDrawing({ s }: { s: ConfigState }) {
+  const d = getDesign(s.design), q = layout(s), fill = partFill(d, s), W = s.width / 1000, H = s.height / 1000;
+  const lw = q.leafW / 1000, lh = q.leafH / 1000, l = q.left / 1000, r = q.right / 1000, up = q.top / 1000;
+  const x0 = (W - lw - l - r) / 2, f = Math.max(W, H) * 0.045, y1 = H + f * 1.5, ink = "var(--color-foreground)";
+  const part = (key: string, x: number, y: number, w: number, h: number, regions: Region[], flip = false) => (
+    <g key={key} transform={`translate(${flip ? x + w : x} ${H - y}) scale(${flip ? -1 : 1} -1)`}>
+      {regions.map((p, i) => <rect key={i} x={p.x} y={p.y} width={p.w} height={p.h} {...fill(p)} />)}
+      <rect width={w} height={h} fill="none" stroke={ink} strokeWidth={f * 0.1} />
+    </g>
+  );
+  const moves = s.exec === "draaideur" ? s.hinge : s.exec === "taatsdeur" ? s.pivot : s.slide;
+  const line = (x1: number, ya: number, x2: number, yb: number) => <line x1={x1} y1={ya} x2={x2} y2={yb} stroke={ink} strokeWidth={f * 0.08} />;
+  const size = (a: number, b: number, y: number, v: number) => (
+    <g key={`${a}-${y}`}>
+      {line(a, y, b, y)}{line(a, y - f * 0.4, a, y + f * 0.4)}{line(b, y - f * 0.4, b, y + f * 0.4)}
+      <text x={(a + b) / 2} y={y + f * 1.35} textAnchor="middle" fontSize={f} fill={ink}>{Math.round(v)}</text>
+    </g>
+  );
+  const upright = (a: number, b: number, x: number, v: number) => (
+    <g key={`v${a}-${x}`}>
+      {line(x, H - a, x, H - b)}{line(x - f * 0.4, H - a, x + f * 0.4, H - a)}{line(x - f * 0.4, H - b, x + f * 0.4, H - b)}
+      <text transform={`translate(${x - f * 0.5} ${H - (a + b) / 2}) rotate(-90)`} textAnchor="middle" fontSize={f} fill={ink}>{Math.round(v)}</text>
+    </g>
+  );
+  const extra = [q.left && "links een zijlicht", q.right && "rechts een zijlicht", q.top && "boven een bovenlicht"].filter(Boolean).join(", ");
+  return (
+    <svg viewBox={`${-f * 4.6} ${-f} ${W + f * 5.6} ${H + f * 7.4}`} className="mb-7 h-[270px] w-full rounded-sm border bg-card p-3" role="img"
+      aria-label={`Opening van ${s.width} bij ${s.height} mm, deurblad ${Math.round(q.leafW)} bij ${Math.round(q.leafH)} mm${extra ? `, ${extra}` : ""}.`}>
+      <rect x={0} y={0} width={W} height={H} fill="var(--color-sand)" />
+      {l > 0 && part("l", x0, 0, l, lh, lightRegions(d, "zij", l, lh, s.exec), true)}
+      {r > 0 && part("r", x0 + l + lw, 0, r, lh, lightRegions(d, "zij", r, lh, s.exec))}
+      {up > 0 && part("t", x0, lh, l + lw + r, up, lightRegions(d, "boven", l + lw + r, up, s.exec))}
+      {part("d", x0 + l, 0, lw, lh, d.regions(lw, lh, s.exec), moves === "rechts")}
+      <path d={`M0 ${H}V0H${W}V${H}`} fill="none" stroke={ink} strokeWidth={f * 0.22} />
+      {(l > 0 || r > 0) && (
+        <>
+          {l > 0 && size(x0, x0 + l, y1, q.left)}
+          {size(x0 + l, x0 + l + lw, y1, q.leafW)}
+          {r > 0 && size(x0 + l + lw, x0 + l + lw + r, y1, q.right)}
+        </>
+      )}
+      {size(0, W, y1 + f * 2.3, s.width)}
+      {up > 0 && upright(0, lh, -f * 1.2, q.leafH)}
+      {up > 0 && upright(lh, lh + up, -f * 1.2, q.top)}
+      {upright(0, H, up > 0 ? -f * 3 : -f * 1.2, s.height)}
+    </svg>
+  );
+}
+
+function Range({ k, label, lim: exact, s, set, value }: {
+  k: "width" | "height" | "leafW" | "leafH"; label: string; lim: [number, number]; s: ConfigState; set: (p: Partial<ConfigState>) => void; value?: number;
+}) {
+  const lim = exact.map(Math.round), now = Math.round(value ?? s[k]);
   const [draft, setDraft] = useState<string | null>(null);
   return (
     <Group title={label} aside={`${lim[0]}–${lim[1]} mm`}>
       <div className="grid grid-cols-[minmax(0,1fr)_124px] items-center gap-3.5">
-        <input type="range" min={lim[0]} max={lim[1]} step={10} value={s[k]} aria-label={label}
+        <input type="range" min={lim[0]} max={lim[1]} step={value === undefined ? 10 : 1} value={now} aria-label={label}
           onChange={(e) => set({ [k]: Number(e.target.value) })} className="cfg-range" />
         <label className="flex h-12 items-center rounded-sm border bg-card px-3">
-          <input type="number" inputMode="numeric" min={lim[0]} max={lim[1]} value={draft ?? s[k]} aria-label={`${label} in millimeters`}
+          <input type="number" inputMode="numeric" min={lim[0]} max={lim[1]} value={draft ?? now} aria-label={`${label} in millimeters`}
             onChange={(e) => setDraft(e.target.value)}
             onBlur={() => { if (draft !== null) set({ [k]: Number(draft) }); setDraft(null); }}
             onKeyDown={(e) => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
@@ -105,6 +160,30 @@ function Range({ k, label, lim, s, set }: { k: "width" | "height"; label: string
       </div>
     </Group>
   );
+}
+
+/** The photo with its opening at the visitor's width (see fitPhoto): walls keep their size, the view through the opening scales. */
+function PhotoBackdrop({ base, fit }: { base: PhotoRoom; fit: PhotoRoom }) {
+  const ref = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    let alive = true;
+    const img = new Image();
+    img.onload = () => {
+      const c = ref.current, ctx = c?.getContext("2d");
+      if (!alive || !c || !ctx) return;
+      c.width = fit.w;
+      c.height = fit.h;
+      const { x0, x1, w, h } = base;
+      ctx.drawImage(img, 0, 0, x0, h, 0, 0, x0, h);
+      ctx.drawImage(img, x0, 0, x1 - x0, h, x0, 0, fit.x1 - x0, h);
+      ctx.drawImage(img, x1, 0, w - x1, h, fit.x1, 0, w - x1, h);
+    };
+    img.src = base.src;
+    return () => {
+      alive = false;
+    };
+  }, [base, fit]);
+  return <canvas ref={ref} role="img" aria-label={`Ruimte: ${base.sub.toLowerCase()}`} className="absolute inset-0 size-full select-none" />;
 }
 
 export function Configurator({ initial }: { initial: Partial<ConfigState> | null }) {
@@ -132,18 +211,23 @@ export function Configurator({ initial }: { initial: Partial<ConfigState> | null
         if (d.slim || getDesign(p.design).slim) Object.assign(next, designDefaults(p.design));
         // One continuous screen has a single panel; other dividers start at the drawn three.
         if (d.slim?.screen) next.panels = 3;
-        // Follow the new design's own size, unless the visitor already set one.
-        const f = prev.leaves === 2 ? 2 : 1, [w, h] = defaultSize(prev.design, prev.exec), [nw, nh] = defaultSize(p.design, prev.exec);
-        if (prev.width === w * f && prev.height === h) Object.assign(next, { width: nw * f, height: nh });
+        // Coming from a design with only one uitvoering: back to the pivot door every design starts with.
+        if (getDesign(prev.design).execs && !p.exec) next.exec = "taatsdeur";
       }
-      if (p.exec && p.exec !== prev.exec) {
-        const [w, h] = defaultSize(next.design, p.exec);
-        next.leaves = p.exec === "roomdivider" ? 1 : prev.leaves;
-        next.width = w * (next.leaves === 2 ? 2 : 1);
-        next.height = h;
-        if (p.exec !== "roomdivider") next.side = designDefaults(next.design).side ?? "geen";
+      // Next to the current rules, e.g. a design that only exists as a room divider.
+      const exec = normalize(next).exec, was = prev.exec === "roomdivider", is = exec === "roomdivider";
+      if (next.design !== prev.design || exec !== prev.exec) {
+        // The opening in the wall stays the visitor's own; an untouched size follows the drawn one.
+        const [w, h] = defaultSize(prev.design, prev.exec), [nw, nh] = defaultSize(next.design, exec);
+        if (was !== is || (prev.width === w && prev.height === h)) Object.assign(next, { width: nw, height: nh });
       }
-      if (p.leaves && p.leaves !== prev.leaves) next.width = Math.round(p.leaves === 2 ? prev.width * 2 : prev.width / 2);
+      // A side light or top light that was only there because the opening needed it goes again when it no longer does.
+      if ((p.width || p.height) && !is) {
+        const before = layout(prev), after = layout(normalize({ ...next, side: "geen", top: "geen" }));
+        if (p.width && before.needSide && !after.needSide) next.side = "geen";
+        else if (p.width && before.needBoth && !after.needBoth) next.side = freeSide(next);
+        if (p.height && before.needTop && !after.needTop) next.top = "geen";
+      }
       return normalize(next);
     });
   };
@@ -183,11 +267,12 @@ export function Configurator({ initial }: { initial: Partial<ConfigState> | null
     return () => ro.disconnect();
   }, []);
 
-  const photo = getPhotoRoom(s.room);
+  const room = getPhotoRoom(s.room);
+  const photo = useMemo(() => (room && !room.cam ? fitPhoto(room, s.width, s.height) : room), [room, s.width, s.height]);
   const frameStyle = useMemo(() => {
     if (!photo || !stage.w) return undefined;
     // Cover the stage where possible, but never crop the opening (with room for a sliding door's run).
-    const runW = (photo.x1 - photo.x0) * (s.exec === "schuifdeur" ? 2.6 : 1.3);
+    const runW = (photo.x1 - photo.x0) * (s.exec === "schuifdeur" ? 2.6 : photo.cam ? 1 : 1.2);
     // Keep the opening between the room buttons (top) and the summary (bottom).
     const padTop = 56, padBottom = stage.w < 640 ? 76 : 70, band = Math.max(120, stage.h - padTop - padBottom);
     const scale = Math.min(Math.max(stage.w / photo.w, stage.h / photo.h), band / (photo.y1 - photo.y0), stage.w / runW);
@@ -214,8 +299,10 @@ export function Configurator({ initial }: { initial: Partial<ConfigState> | null
 
   const rows = summaryRows(s);
   const sumParts = [
-    nameOf(EXECS, s.exec) + (s.exec === "roomdivider" ? (d.slim?.screen ? "" : `, ${s.panels} panelen`) : s.leaves === 2 ? ", dubbel" : ""),
-    `${s.width} × ${s.height} mm`,
+    nameOf(EXECS, s.exec) + (s.exec === "roomdivider" ? (d.slim?.screen ? "" : `, ${s.panels} panelen`) : ""),
+    `${s.exec === "roomdivider" ? "" : "opening "}${s.width} × ${s.height} mm`,
+    ...(s.side !== "geen" ? [s.side === "beide" ? "twee zijlichten" : "zijlicht"] : []),
+    ...(s.top !== "geen" ? ["bovenlicht"] : []),
     ...(d.hasWood ? [`${woodName(s)}, ${nameOf(FINISHES, s.finish).toLowerCase()}`] : []),
     ...(d.hasGlass ? [nameOf(GLASS, s.glass).toLowerCase() + (d.hasWood && !/glas$/i.test(nameOf(GLASS, s.glass)) ? " glas" : "")] : []),
     ...(d.slim ? [] : [`${nameOf(METALS, s.metal).toLowerCase()} beslag`]),
@@ -233,8 +320,7 @@ export function Configurator({ initial }: { initial: Partial<ConfigState> | null
           )}
           <div ref={frameRef} className="absolute inset-0" style={frameStyle}>
             {photo && (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img src={photo.src} alt={`Ruimte: ${photo.sub.toLowerCase()}`} className="absolute inset-0 size-full select-none" draggable={false} />
+              <PhotoBackdrop base={room!} fit={photo} />
             )}
             <canvas ref={canvasRef} className={cn("absolute inset-0 size-full", room3d && "cursor-grab touch-pan-y active:cursor-grabbing")}
               aria-label={room3d ? "3D-weergave van je deur. Sleep om rond te kijken." : "Je deur in de gekozen ruimte."} />
@@ -247,7 +333,7 @@ export function Configurator({ initial }: { initial: Partial<ConfigState> | null
           <div className="absolute inset-x-3 top-3 flex items-start justify-between gap-2 sm:inset-x-4 sm:top-4">
             <div className="min-w-0">
               <div className="no-scrollbar -m-1 flex gap-1.5 overflow-x-auto p-1" role="group" aria-label="Kies de ruimte">
-                {[...PHOTO_ROOMS.map((r) => ({ id: r.id as ConfigState["room"], name: r.name, sub: r.sub, on: s.room === r.id })),
+                {[...photoRoomsFor(s).map((r) => ({ id: r.id as ConfigState["room"], name: r.name, sub: r.sub, on: s.room === r.id })),
                   { id: (room3d ? s.room : "japandi") as ConfigState["room"], name: "3D", sub: "Vrij rondkijken in een 3D-ruimte", on: room3d }].map((r) => (
                   <button key={r.name} type="button" aria-pressed={r.on} onClick={() => set({ room: r.id })} title={r.sub}
                     className={cn("h-9 shrink-0 rounded-sm border px-3 text-[0.8125rem] backdrop-blur-md transition-colors duration-300",
@@ -372,7 +458,7 @@ function StepBody({ s, set, d, rows, onSent }: { s: ConfigState; set: (p: Partia
       const r = panelRange(s);
       return (
         <>
-          {head("Uitvoering", d.execs?.[0] === "roomdivider" ? "Vast in de ruimte" : "Hoe gaat hij open?", d.execs ? `${d.name} is getekend als ${nameOf(EXECS, d.execs[0]).toLowerCase()}.` : "Elk ontwerp maken we als draaideur, taatsdeur, schuifdeur of roomdivider.")}
+          {head("Uitvoering", d.execs?.[0] === "roomdivider" ? "Vast in de ruimte" : "Hoe gaat hij open?", d.execs ? `${d.name} is getekend als ${nameOf(EXECS, d.execs[0]).toLowerCase()}.` : "Elk ontwerp is een enkele deur en staat standaard op taats. Je kunt hem ook als draaideur, schuifdeur of roomdivider kiezen.")}
           <Group title="Uitvoering">
             <div className="grid grid-cols-2 gap-2">
               {execsFor(d).map((x) => (
@@ -384,29 +470,19 @@ function StepBody({ s, set, d, rows, onSent }: { s: ConfigState; set: (p: Partia
               ))}
             </div>
           </Group>
-          {s.exec !== "roomdivider" && (
-            <Group title="Aantal deuren"><Options k="leaves" s={s} set={set} list={[{ id: "1", name: "Enkele deur" }, { id: "2", name: "Dubbele deur" }]} /></Group>
-          )}
-          {s.exec === "draaideur" && s.leaves === 1 && (
+          {s.exec === "draaideur" && (
             <Group title="Draairichting" note="Gezien vanaf de kant waar de deur naartoe opendraait.">
               <Options k="hinge" s={s} set={set} list={[{ id: "links", name: "Scharnieren links" }, { id: "rechts", name: "Scharnieren rechts" }]} />
             </Group>
           )}
-          {s.exec === "taatsdeur" && s.leaves === 1 && (
+          {s.exec === "taatsdeur" && (
             <Group title="Taatspunt" note="Het draaipunt ligt een stukje uit de rand; de precieze plek bepalen we samen.">
               <Options k="pivot" s={s} set={set} list={[{ id: "links", name: "Aan de linkerkant" }, { id: "rechts", name: "Aan de rechterkant" }]} />
             </Group>
           )}
-          {canHaveSidePanel(s) && (
-            <Group title="Vast paneel naast de deur" note="Even breed als de deur, met dezelfde staven.">
-              <Options k="side" s={s} set={set} list={[{ id: "vast", name: "Met vast paneel" }, { id: "geen", name: "Alleen de deur" }]} />
-            </Group>
-          )}
           {s.exec === "schuifdeur" && (
             <>
-              {s.leaves === 1 && (
-                <Group title="Schuifrichting"><Options k="slide" s={s} set={set} list={[{ id: "links", name: "Opent naar links" }, { id: "rechts", name: "Opent naar rechts" }]} /></Group>
-              )}
+              <Group title="Schuifrichting"><Options k="slide" s={s} set={set} list={[{ id: "links", name: "Opent naar links" }, { id: "rechts", name: "Opent naar rechts" }]} /></Group>
               {d.slim ? <Group title="Montage" note="Voor de wand, met de rail verborgen in een houten koof." /> : <Group title="Montage">
                 <Options k="mount" s={s} set={set} list={[{ id: "op", name: "Voor de wand", sub: "Zichtbare rail" }, { id: "in", name: "In de wand", sub: "Verdwijnt in een sparing" }]} />
               </Group>}
@@ -421,7 +497,7 @@ function StepBody({ s, set, d, rows, onSent }: { s: ConfigState; set: (p: Partia
                   <button type="button" className="size-12 text-xl" aria-label="Eén paneel meer" onClick={() => set({ panels: s.panels + 1 })}>+</button>
                 </div>
               </Group>}
-              {d.slim ? <Group title="Opstelling" note={d.slim.screen ? "Eén doorlopend scherm, vast tussen vloer en plafond." : "Losse, vaste panelen tussen vloer en plafond, met 220 mm ruimte ertussen."} /> : <Group title="Deurdeel"><Options k="dDoor" s={s} set={set} list={[{ id: "geen", name: "Alleen vaste panelen" }, { id: "taats", name: "Met een taatsdeur" }]} /></Group>}
+              {d.slim ? <Group title="Opstelling" note={d.slim.screen ? "Eén doorlopend scherm dat vrij in de ruimte staat, vanaf de wand en vast tussen vloer en plafond." : "Losse, vaste panelen die vrij in de ruimte staan, vanaf de wand en tussen vloer en plafond, met 220 mm ruimte ertussen."} /> : <Group title="Deurdeel"><Options k="dDoor" s={s} set={set} list={[{ id: "geen", name: "Alleen vaste panelen" }, { id: "taats", name: "Met een taatsdeur" }]} /></Group>}
               {s.dDoor !== "geen" && (
                 <Group title="Plek van de deur"><Options k="dPos" s={s} set={set} cols={3} list={[{ id: "links", name: "Links" }, { id: "midden", name: "Midden" }, { id: "rechts", name: "Rechts" }]} /></Group>
               )}
@@ -431,24 +507,56 @@ function StepBody({ s, set, d, rows, onSent }: { s: ConfigState; set: (p: Partia
       );
     }
     case "maten": {
-      const L = limits(s), r = RULES[s.exec], f = s.leaves === 2 && s.exec !== "roomdivider" ? 2 : 1;
-      const wl = s.exec === "roomdivider" ? "Totale breedte" : s.exec === "schuifdeur" ? "Breedte doorgang" : s.leaves === 2 ? "Breedte (beide deuren)" : "Breedte deur";
-      const pre = s.exec === "roomdivider" ? [[2400, 2600], [3600, 2700], [4800, 2800]] : s.exec === "taatsdeur" ? [[1000, 2400], [1200, 2700], [1400, 3000]] : [[830, 2315], [930, d.slim ? 2315 : 2400], [1000, 2600]];
+      const L = limits(s);
+      const chips = (list: number[][]) => (
+        <Group title="Veelgekozen">
+          <div className="flex flex-wrap gap-2">
+            {list.map(([w, h]) => (
+              <button key={`${w}x${h}`} type="button" onClick={() => set({ width: w, height: h })} className="h-9 rounded-sm border px-3 text-[0.8125rem] hover:border-foreground">
+                {w} × {h}
+              </button>
+            ))}
+          </div>
+        </Group>
+      );
+      if (s.exec === "roomdivider")
+        return (
+          <>
+            {head("Maatvoering", "Hoe groot wordt hij?", "Geef de totale breedte, vanaf de wand gemeten, en de hoogte van vloer tot plafond. De definitieve maat stemmen we later samen af.")}
+            <Range k="width" label="Totale breedte" lim={L.w} s={s} set={set} />
+            <Range k="height" label="Hoogte" lim={L.h} s={s} set={set} />
+            {chips([[2400, 2600], [3600, 2700], [4800, 2800]])}
+            <p className="text-[0.8125rem] text-muted-foreground">De grenzen zijn voorbeeldwaarden en worden nog bevestigd.</p>
+          </>
+        );
+      const q = layout(s), max = RULES[s.exec].w[1], wall = s.exec === "schuifdeur" && s.mount === "in", free = freeSide(s);
+      const sides = [
+        { id: "geen", name: "Geen", off: q.needSide },
+        { id: "links", name: "Links", off: !q.canSide || q.needBoth || (wall && free !== "links") },
+        { id: "rechts", name: "Rechts", off: !q.canSide || q.needBoth || (wall && free !== "rechts") },
+        { id: "beide", name: "Beide kanten", off: !q.canBoth },
+      ];
+      const tops = [{ id: "geen", name: "Geen", off: q.needTop }, { id: "boven", name: "Met bovenlicht", off: !q.canTop }];
+      const sideNote = q.needBoth ? "Deze opening is zo breed dat er aan beide kanten een zijlicht nodig is."
+        : q.needSide ? `Een deurblad is maximaal ${max} mm breed. De rest van je opening vullen we met een zijlicht in dezelfde stijl.`
+        : !q.canSide ? "Voor een zijlicht is deze opening te smal."
+        : wall ? "Aan de kant waar de deur in de wand schuift, kan geen zijlicht." : "Een vast deel naast de deur, in dezelfde stijl.";
+      const topNote = q.needTop ? "Deze opening is hoger dan een deurblad kan worden. Het bovenlicht vult de rest."
+        : !q.canTop ? "Voor een bovenlicht is deze opening te laag." : "Een vast deel boven de deur, over de volle breedte.";
       return (
         <>
-          {head("Maatvoering", "Hoe groot wordt hij?", "Geef de maat van de deur zelf. De definitieve maat stemmen we later samen af.")}
-          <Range k="width" label={wl} lim={L.w} s={s} set={set} />
-          <Range k="height" label="Hoogte" lim={L.h} s={s} set={set} />
-          <Group title="Veelgekozen">
-            <div className="flex flex-wrap gap-2">
-              {pre.map(([w, h]) => (
-                <button key={`${w}x${h}`} type="button" onClick={() => set({ width: w * f, height: h })} className="h-9 rounded-sm border px-3 text-[0.8125rem] hover:border-foreground">
-                  {w * f} × {h}
-                </button>
-              ))}
-            </div>
-          </Group>
-          <p className="text-[0.8125rem] text-muted-foreground">De grenzen zijn voorbeeldwaarden en worden nog bevestigd.{r.note ? ` Bij een ${s.exec} is ${r.note}.` : ""}</p>
+          {head("Opening", "Hoe groot is je opening?", "Geef de breedte en hoogte van de opening in de muur. Wij verdelen die in deur, zijlicht en bovenlicht.")}
+          <OpeningDrawing s={s} />
+          <Range k="width" label="Breedte opening" lim={L.w} s={s} set={set} />
+          <Range k="height" label="Hoogte opening" lim={L.h} s={s} set={set} />
+          {chips([[940, 2330], [1300, 2400], [1800, 2600]])}
+          <Group title="Zijlicht" note={sideNote}><Options k="side" s={s} set={set} list={sides} /></Group>
+          {s.side !== "geen" && q.rangeW[1] - q.rangeW[0] >= 10 && <Range k="leafW" label="Breedte deurblad" lim={q.rangeW} s={s} set={set} value={q.leafW} />}
+          <Group title="Bovenlicht" note={topNote}><Options k="top" s={s} set={set} list={tops} /></Group>
+          {s.top !== "geen" && q.rangeH[1] - q.rangeH[0] >= 10 && <Range k="leafH" label="Hoogte deurblad" lim={q.rangeH} s={s} set={set} value={q.leafH} />}
+          <p className="text-[0.8125rem] text-muted-foreground">
+            Een deurblad is maximaal {max} mm breed. De andere grenzen zijn voorbeeldwaarden.{s.exec === "schuifdeur" && s.mount === "op" ? " Het blad van een schuifdeur valt een paar centimeter over de opening heen." : ""} De definitieve maat stemmen we later samen af.
+          </p>
         </>
       );
     }

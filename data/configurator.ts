@@ -52,6 +52,8 @@ export type Design = {
   handles: HandleId[];
   /** One leaf; the slim designs differ slightly per uitvoering. */
   regions: (w: number, h: number, exec?: UitvoeringSlug) => Region[];
+  /** Side light or top light in the style of the door; leave out when `regions` already works at that size. */
+  light?: (kind: "zij" | "boven", w: number, h: number, exec?: UitvoeringSlug) => Region[];
   prijs: Prijs;
   /** Only offered in these uitvoeringen; leave out for all four. */
   execs?: UitvoeringSlug[];
@@ -59,9 +61,9 @@ export type Design = {
   slim?: {
     /** Glass types this design is offered in; the first is the drawn one. */
     glass: GlassId[];
-    /** Drawn size per uitvoering, in mm. */
+    /** Drawn size per uitvoering, in mm: the leaf for a hinged or pivot door, the opening for a sliding door, the total for a divider. */
     size: Record<UitvoeringSlug, [number, number]>;
-    /** Drawn with a fixed panel next to a hinged or pivot door. */
+    /** Drawn with a fixed panel next to a hinged or pivot door (used by the drawing tool in /admin). */
     sidePanel?: boolean;
     /** Depth of the glass, behind the front face, in metres. */
     glassY: number;
@@ -96,14 +98,19 @@ const SLIM_SIZE: Record<UitvoeringSlug, [number, number]> = {
   roomdivider: [2240, 2600],
 };
 
+/** One pane in a slim frame: the plain side light and top light. */
+const slimPane = (w: number, h: number, rail: number): Region[] => [
+  ...slimFrame(w, h, rail), { k: "glass", x: STILE, y: rail, w: w - 2 * STILE, h: h - 2 * rail },
+];
+
 /** Lucas: three by four panes, bars of 22 mm on both sides of one sheet of glass. */
-function gridBars(w: number, h: number, rail: number): Region[] {
-  const b = 0.022, t = 0.048, iw = w - 2 * STILE, ih = h - 2 * rail;
-  const xs = [1, 2].map((i) => STILE + (iw * i) / 3), out: Region[] = [];
+function gridBars(w: number, h: number, rail: number, cols = 3, rows = 4): Region[] {
+  const b = 0.022, t = 0.048, iw = w - 2 * STILE, ih = h - 2 * rail, out: Region[] = [];
+  const xs = Array.from({ length: cols - 1 }, (_, i) => STILE + (iw * (i + 1)) / cols);
   for (const x of xs) out.push({ k: "wood", x: x - b / 2, y: rail, w: b, h: ih, t });
-  const cut = [STILE, xs[0] - b / 2, xs[0] + b / 2, xs[1] - b / 2, xs[1] + b / 2, w - STILE];
-  for (const i of [1, 2, 3])
-    for (const j of [0, 2, 4]) out.push({ k: "wood", x: cut[j], y: rail + (ih * i) / 4 - b / 2, w: cut[j + 1] - cut[j], h: b, rail: true, t });
+  const cut = [STILE, ...xs.flatMap((x) => [x - b / 2, x + b / 2]), w - STILE];
+  for (let i = 1; i < rows; i++)
+    for (let j = 0; j < cut.length; j += 2) out.push({ k: "wood", x: cut[j], y: rail + (ih * i) / rows - b / 2, w: cut[j + 1] - cut[j], h: b, rail: true, t });
   return out;
 }
 
@@ -133,6 +140,25 @@ function paneRegions(w: number, h: number, rail: number): Region[] {
   ];
 }
 
+/** Vlakken, next to or above the door: the same bars and glass, simplified to one row of panes. */
+function paneLight(kind: "zij" | "boven", w: number, h: number, rail: number): Region[] {
+  const b = 0.032, iw = w - 2 * STILE, ih = h - 2 * rail;
+  const cuts: Array<[number, GlassId, boolean?]> = kind === "zij"
+    ? [[0.14, "helder"], [0.4, "ribbel", true], [0.56, "ribbel"], [0.8, "blokjes"], [1, "ribbel"]]
+    : [[0.62, "ribbel"], [1, "helder"]];
+  const out = slimFrame(w, h, rail);
+  let from = 0;
+  for (const [to, glass, across] of cuts) {
+    const L = kind === "zij" ? ih : iw, a = L * from + (from ? b / 2 : 0), e = L * to - (to < 1 ? b / 2 : 0);
+    out.push(kind === "zij"
+      ? { k: "glass", x: STILE, y: rail + a, w: iw, h: e - a, glass, across }
+      : { k: "glass", x: STILE + a, y: rail, w: e - a, h: ih, glass, across });
+    if (to < 1) out.push(kind === "zij" ? { k: "wood", x: STILE, y: rail + e, w: iw, h: b, rail: true } : { k: "wood", x: STILE + e, y: rail, w: b, h: ih });
+    from = to;
+  }
+  return out;
+}
+
 /** Latten: slats of 30 mm with a narrow groove, about 31 mm apart, between a plinth and a top rail. */
 function slatRegions(w: number, h: number): Region[] {
   const post = 0.036, slat = 0.03, plinth = 0.062, top = 0.042, groove = 0.004, deep = 0.044, railY = Math.min(1.06, h * 0.41);
@@ -155,24 +181,21 @@ function slatRegions(w: number, h: number): Region[] {
   return out;
 }
 
-/** Mik: 20 mm stiles; a 110 mm strip on the handle side with a ribbed panel, a recessed grip of 290 mm and glass above it. */
-function mikRegions(w: number, h: number): Region[] {
-  const st = 0.02, strip = 0.11, low = 0.03, top = 0.05, ribbed = 0.825, grip = 0.25;
-  const m = w - 2 * st - strip, x = m + st, y1 = low + ribbed, y2 = y1 + st + grip, rib = strip / 10, groove = 0.004;
-  const ribs = Array.from({ length: 10 }, (_, i): Region => ({ k: "wood", x: x + i * rib + groove / 2, y: low, w: rib - groove, h: ribbed, t: 0.042 }));
+/** Mik: 42 mm stiles; a 110 mm strip on the handle side with a ribbed panel, a recessed grip of 290 mm and glass above it. */
+function mikRegions(w: number, h: number, exec?: UitvoeringSlug): Region[] {
+  const rail = slimRail(exec), bar = 0.02, strip = 0.11, x = w - STILE - strip, m = x - STILE, rib = strip / 10, groove = 0.004;
+  // Without a grip (room divider) the ribbed panel runs on to the same height.
+  const grip = exec === "roomdivider" ? 0 : 0.25, top = Math.min(1.145, h * 0.5), y1 = top - (grip ? 2 * bar + grip : bar), ribbed = y1 - rail;
+  const ribs = Array.from({ length: 10 }, (_, i): Region => ({ k: "wood", x: x + i * rib + groove / 2, y: rail, w: rib - groove, h: ribbed, t: 0.042 }));
   return [
-    { k: "wood", x: 0, y: 0, w: st, h },
-    { k: "wood", x: w - st, y: 0, w: st, h },
-    { k: "wood", x: st, y: 0, w: w - 2 * st, h: low, rail: true },
-    { k: "wood", x: st, y: h - top, w: w - 2 * st, h: top, rail: true },
-    { k: "wood", x: m, y: low, w: st, h: h - low - top },
-    { k: "wood", x, y: low, w: strip, h: ribbed, t: 0.03 },
+    ...slimFrame(w, h, rail),
+    { k: "wood", x: m, y: rail, w: STILE, h: h - 2 * rail },
+    { k: "wood", x, y: rail, w: strip, h: ribbed, t: 0.03 },
     ...ribs,
-    { k: "wood", x, y: y1, w: strip, h: st, rail: true },
-    { k: "wood", x, y: y1 + st, w: strip, h: grip, t: 0.022 },
-    { k: "wood", x, y: y2, w: strip, h: st, rail: true },
-    { k: "glass", x: st, y: low, w: m - st, h: h - low - top },
-    { k: "glass", x, y: y2 + st, w: strip, h: h - top - y2 - st },
+    { k: "wood", x, y: y1, w: strip, h: bar, rail: true },
+    ...(grip ? [{ k: "wood", x, y: y1 + bar, w: strip, h: grip, t: 0.022 }, { k: "wood", x, y: top - bar, w: strip, h: bar, rail: true }] as Region[] : []),
+    { k: "glass", x: STILE, y: rail, w: m - STILE, h: h - 2 * rail },
+    { k: "glass", x, y: top, w: strip, h: h - rail - top },
   ];
 }
 
@@ -221,6 +244,9 @@ export const DESIGNS: Design[] = [
         { k: "glass", x: STILE, y: h - high, w: iw, h: high - rail, glass: "helder" },
       ];
     },
+    light(kind, w, h, exec) {
+      return kind === "zij" ? this.regions(w, h, exec) : slimPane(w, h, STILE);
+    },
     prijs: null,
     slim: { glass: ["blokjes", "ribbel", "satijn", "helder"], size: SLIM_SIZE, glassY: 0.024, grip: [1.06, 0.36], frame: 0.03, species: ["noten"] },
   },
@@ -244,7 +270,7 @@ export const DESIGNS: Design[] = [
     id: "walnoot-05",
     name: "Ronde staven",
     status: "Ontwerp 05, massief walnoot",
-    text: "Ronde walnoten staven voor ribbelglas, als draaideur of taatsdeur met een vast paneel ernaast.",
+    text: "Ronde walnoten staven voor ribbelglas, mooi met een zijlicht in dezelfde staven.",
     hasWood: true,
     hasGlass: true,
     leafT: 0.054,
@@ -272,6 +298,11 @@ export const DESIGNS: Design[] = [
       const rail = slimRail(exec);
       return [...slimFrame(w, h, rail), { k: "glass", x: STILE, y: rail, w: w - 2 * STILE, h: h - 2 * rail }, ...gridBars(w, h, rail)];
     },
+    // Panes about as wide as in the door, on the same heights.
+    light: (kind, w, h, exec) => {
+      const rail = kind === "zij" ? slimRail(exec) : STILE;
+      return [...slimPane(w, h, rail), ...gridBars(w, h, rail, Math.max(1, Math.round((w - 2 * STILE) / 0.29)), kind === "zij" ? 4 : Math.max(1, Math.round(h / 0.6)))];
+    },
     prijs: null,
     slim: { glass: ["rook", "grijs", "brons", "helder"], size: SLIM_SIZE, glassY: 0.027, grip: [1.06, 0.36], frame: 0.03, species: ["wenge"] },
   },
@@ -288,6 +319,7 @@ export const DESIGNS: Design[] = [
       const rail = slimRail(exec);
       return [...slimFrame(w, h, rail), ...paneRegions(w, h, rail)];
     },
+    light: (kind, w, h, exec) => paneLight(kind, w, h, kind === "zij" ? slimRail(exec) : STILE),
     prijs: null,
     slim: { glass: ["mix", "ribbel", "satijn", "helder"], size: SLIM_SIZE, glassY: 0.024, grip: [1.06, 0.36], frame: 0.03, mixed: true, species: ["eik"] },
   },
@@ -306,19 +338,19 @@ export const DESIGNS: Design[] = [
     slim: { glass: [], size: { ...SLIM_SIZE, roomdivider: [1800, 2600] }, glassY: 0.024, grip: [1.06, 0.36], frame: 0.03, screen: true, species: ["eik"] },
   },
   {
-    // From the drawing the owner supplied (23-12-2026), as a single door: 20 mm stiles only work with steel and bonded glass.
+    // From the drawing the owner supplied (23-12-2026), as a single door with the 42 mm stiles of the other designs.
     id: "massief-14",
     name: "Mik",
     status: "Ontwerp 14, massief walnoot",
-    text: "Schuifdeur met ribbelglas, heel slanke stijlen en een smalle strook met een ingelaten greepvlak.",
+    text: "Ribbelglas met een smalle strook aan de greepzijde: een geribbeld paneel en een ingelaten greepvlak.",
     hasWood: true,
     hasGlass: true,
     leafT: 0.054,
     handles: ["greepvlak"],
-    regions: (w, h) => mikRegions(w, h),
+    regions: (w, h, exec) => mikRegions(w, h, exec),
+    light: (kind, w, h, exec) => slimPane(w, h, kind === "zij" ? slimRail(exec) : STILE),
     prijs: null,
-    execs: ["schuifdeur"],
-    slim: { glass: ["ribbel", "satijn", "rook", "helder"], size: { ...SLIM_SIZE, schuifdeur: [950, 2500] }, glassY: 0.027, grip: [1, 0.25], frame: 0.03, species: ["noten"] },
+    slim: { glass: ["ribbel", "satijn", "rook", "helder"], size: { draaideur: [1000, 2500], taatsdeur: [1000, 2500], schuifdeur: [955, 2475], roomdivider: [2240, 2600] }, glassY: 0.027, grip: [1, 0.25], frame: 0.03, species: ["noten"] },
   },
   {
     id: "lijn",
@@ -333,6 +365,10 @@ export const DESIGNS: Design[] = [
       { k: "wood", x: 0, y: 0, w, h },
       { k: "inlay", x: w * 0.72, y: 0, w: 0.008, h },
     ],
+    light: (kind, w, h) => [
+      { k: "wood", x: 0, y: 0, w, h, rail: kind === "boven" },
+      ...(kind === "zij" ? [{ k: "inlay", x: w * 0.72, y: 0, w: 0.008, h } as Region] : []),
+    ],
     prijs: null,
   },
   {
@@ -344,6 +380,16 @@ export const DESIGNS: Design[] = [
     hasGlass: true,
     leafT: 0.042,
     handles: ["greeplijst", "knop", "komgreep"],
+    light: (kind, w, h) => {
+      const r = Math.min(0.13, w * 0.22), t = kind === "zij" ? 0.13 : Math.min(0.09, h * 0.2), b = kind === "zij" ? h * 0.46 : t;
+      return [
+        { k: "wood", x: 0, y: 0, w, h: b, rail: kind === "boven" },
+        { k: "wood", x: 0, y: h - t, w, h: t, rail: kind === "boven" },
+        { k: "wood", x: 0, y: b, w: r, h: h - t - b },
+        { k: "wood", x: w - r, y: b, w: r, h: h - t - b },
+        { k: "glass", x: r, y: b, w: w - 2 * r, h: h - t - b },
+      ];
+    },
     regions: (w, h) => {
       const r = 0.13, b = h * 0.46, t = 0.13;
       return [
@@ -382,30 +428,39 @@ export const DESIGNS: Design[] = [
 export type Option<T extends string = string> = { id: T; name: string; sub?: string; prijs?: Prijs };
 
 export const EXECS: Option<UitvoeringSlug>[] = [
-  { id: "draaideur", name: "Draaideur", sub: "Op scharnieren, ook wandvlak", prijs: null },
   { id: "taatsdeur", name: "Taatsdeur", sub: "Draait om een verborgen as", prijs: null },
+  { id: "draaideur", name: "Draaideur", sub: "Op scharnieren, ook wandvlak", prijs: null },
   { id: "schuifdeur", name: "Schuifdeur", sub: "Glijdt langs een rail", prijs: null },
   { id: "roomdivider", name: "Roomdivider", sub: "Vaste panelen, eventueel met deur", prijs: null },
 ];
 
 type Limit = { w: [number, number]; h: [number, number]; def: [number, number]; bevestigd: boolean; note?: string };
 
-/** Central, adjustable example rules. Sizes in mm, per leaf unless noted. All to be confirmed. */
+/**
+ * Central, adjustable rules. Sizes in mm. For a door `w`, `h` and `def` are the
+ * leaf; the visitor enters the opening and layout() works out the rest. The
+ * maximum leaf width of 1000 mm is Robbert's (23-12-2026); the other values are
+ * examples, to be confirmed.
+ */
 export const RULES: Record<UitvoeringSlug, Limit> & {
   roomdividerPanelen: [number, number];
   taatsAs: { fractie: number; min: number; max: number; bevestigd: boolean };
   reliefMetParket: boolean;
-  schuifOverlap: number;
+  /** Width of a side light and height of a top light. */
+  licht: [number, number];
+  /** Largest opening, width and height. */
+  opening: [number, number];
 } = {
-  draaideur: { w: [600, 1200], h: [2000, 3000], def: [930, 2400], bevestigd: false },
-  taatsdeur: { w: [700, 1500], h: [2000, 3200], def: [1100, 2600], bevestigd: false },
-  schuifdeur: { w: [600, 1400], h: [2000, 3000], def: [900, 2400], bevestigd: false, note: "de breedte is de vrije doorgang" },
+  draaideur: { w: [600, 1000], h: [2000, 3000], def: [930, 2315], bevestigd: false },
+  taatsdeur: { w: [600, 1000], h: [2000, 3000], def: [930, 2315], bevestigd: false },
+  schuifdeur: { w: [600, 1000], h: [2000, 3000], def: [885, 2290], bevestigd: false },
   roomdivider: { w: [1200, 6000], h: [2000, 3200], def: [2700, 2600], bevestigd: false, note: "de breedte is het totaal, van vloer tot plafond" },
   roomdividerPanelen: [2, 6],
   /** Pivot point as a fraction of the leaf width, clamped in metres. */
   taatsAs: { fractie: 0.2, min: 0.1, max: 0.35, bevestigd: false },
   reliefMetParket: false,
-  schuifOverlap: 0.05,
+  licht: [200, 1000],
+  opening: [3000, 3600],
 };
 
 export type SpeciesId = "eik" | "noten" | "zebrano" | "essen" | "wenge";
@@ -468,7 +523,7 @@ export const GLASS: Array<Option<GlassId> & { c: string; o: number; r: number; b
 export type HandleId = "houtgreep" | "greepvlak" | "greeplijst" | "knop" | "ingefreesd" | "komgreep";
 export const HANDLES: Array<Option<HandleId> & { exec: UitvoeringSlug[] }> = [
   { id: "houtgreep", name: "Houten greep", sub: "Massief, in het hout van de deur", exec: ["draaideur", "taatsdeur", "schuifdeur", "roomdivider"] },
-  { id: "greepvlak", name: "Ingelaten greepvlak", sub: "Verdiept in het hout, aan beide kanten", exec: ["schuifdeur"] },
+  { id: "greepvlak", name: "Ingelaten greepvlak", sub: "Verdiept in het hout, aan beide kanten", exec: ["draaideur", "taatsdeur", "schuifdeur", "roomdivider"] },
   { id: "greeplijst", name: "Greeplijst", sub: "Lange verticale greep", exec: ["draaideur", "taatsdeur", "schuifdeur", "roomdivider"] },
   { id: "knop", name: "Ronde knop", sub: "Klein en rustig", exec: ["draaideur", "taatsdeur", "roomdivider"] },
   { id: "ingefreesd", name: "Ingefreesde greep", sub: "Geen zichtbaar beslag", exec: ["draaideur", "taatsdeur", "schuifdeur", "roomdivider"] },
@@ -527,7 +582,7 @@ export const ROOMS: Room[] = [
  * SOURCE: made by the owner themselves (confirmed 14-12-2026), so they may be
  * used. Atmosphere images only, never presented as real projects — docs/beelden.md.
  */
-export type PhotoRoomId = "beton" | "landhuis" | "herenhuis" | "keuken";
+export type PhotoRoomId = "beton" | "landhuis" | "herenhuis" | "keuken" | "breed" | "vrij";
 export type PhotoRoom = {
   id: PhotoRoomId;
   name: string;
@@ -545,14 +600,42 @@ export type PhotoRoom = {
   fov: number;
   /** Light comes from the back (windows behind the opening) or the side. */
   light: "tegenlicht" | "zijlicht";
+  /** What the photo is for: a door in an ordinary or a wide opening, or a divider standing free against a wall. */
+  use?: "breed" | "vrij";
+  /** Free-standing: the camera of the render, in metres; the divider starts at the wall (x = 0) and runs along x. */
+  cam?: { pos: [number, number, number]; look: [number, number, number]; fov: number };
 };
 export const PHOTO_ROOMS: PhotoRoom[] = [
   { id: "beton", name: "Gietvloer", sub: "Stuc en gietvloer, tuin achter", src: "/images/configurator/beton.jpg", w: 864, h: 1152, x0: 240, y0: 198, x1: 630, y1: 1001, vx: 432, vy: 640, openH: 2.6, fov: 58, light: "tegenlicht" },
   { id: "landhuis", name: "Landhuis", sub: "Eiken balken en brede planken", src: "/images/configurator/landhuis.jpg", w: 864, h: 1152, x0: 247, y0: 218, x1: 612, y1: 1046, vx: 430, vy: 600, openH: 2.45, fov: 58, light: "tegenlicht" },
   { id: "herenhuis", name: "Herenhuis", sub: "Visgraat en hoge ramen", src: "/images/configurator/herenhuis.jpg", w: 864, h: 1152, x0: 252, y0: 252, x1: 609, y1: 983, vx: 440, vy: 590, openH: 2.5, fov: 58, light: "zijlicht" },
+  // Rendered for the configurator (Blender, 23-12-2026): a wide opening, and a free space for a room divider.
+  { id: "breed", name: "Brede opening", sub: "Leemstuc en eiken vloer, tuin achter", src: "/images/configurator/breed.jpg", w: 1500, h: 1280, x0: 336, y0: 226, x1: 1164, y1: 1126, vx: 750, vy: 640, openH: 2.5, fov: 58, light: "tegenlicht", use: "breed" },
+  { id: "vrij", name: "Vrije ruimte", sub: "Vrij in de ruimte, tegen de wand", src: "/images/configurator/vrij.jpg", w: 1500, h: 1280, x0: 100, y0: 60, x1: 1200, y1: 1200, vx: 750, vy: 640, openH: 2.6, fov: 46, light: "zijlicht", use: "vrij", cam: { pos: [3.3, 1.4, 5.2], look: [1.9, 1.22, 0], fov: 46 } },
   { id: "keuken", name: "Keuken", sub: "Smalle doorgang, gietvloer", src: "/images/configurator/keuken.jpg", w: 864, h: 1152, x0: 428, y0: 248, x1: 662, y1: 944, vx: 480, vy: 560, openH: 2.6, fov: 58, light: "zijlicht" },
 ];
 export const getPhotoRoom = (id: string) => PHOTO_ROOMS.find((r) => r.id === id) ?? null;
+
+/** Openings from this width (mm) are shown in the photo with the wide opening. */
+const WIDE_FROM = 1600;
+/** Longest room divider (mm) that fits in the picture of the free space. */
+const FREE_MAX = 4300;
+/** Photo rooms that suit the uitvoering and the size of the opening. */
+export const photoRoomsFor = (s: Pick<ConfigState, "exec" | "width">) =>
+  PHOTO_ROOMS.filter((r) => (s.exec === "roomdivider" ? r.use === "vrij" && s.width <= FREE_MAX : r.use === (s.width >= WIDE_FROM ? "breed" : undefined)));
+function roomFor(s: ConfigState): ConfigState["room"] {
+  return (ROOMS.find((r) => r.id === s.room) ?? photoRoomsFor(s).find((r) => r.id === s.room) ?? photoRoomsFor(s)[0] ?? ROOMS[0]).id;
+}
+
+/**
+ * The photo with its opening at the visitor's size: the height sets the scale,
+ * the part of the photo inside the opening becomes wider or narrower and the
+ * walls beside it move along.
+ */
+export function fitPhoto(p: PhotoRoom, widthMm: number, heightMm: number): PhotoRoom {
+  const mid = Math.round(((p.y1 - p.y0) * widthMm) / heightMm), k = mid / (p.x1 - p.x0);
+  return { ...p, openH: heightMm / 1000, x1: p.x0 + mid, w: p.w + mid - (p.x1 - p.x0), vx: p.x0 + (p.vx - p.x0) * k };
+}
 
 export const PRICING: { enabled: boolean; currency: "EUR"; calc: (s: ConfigState) => Prijs } = {
   enabled: false,
@@ -564,7 +647,8 @@ export const OPEN_QUESTIONS = [
   "Helder, Blokjesglas, Ribbelglas en Ronde staven: de constructie wordt nog nagerekend en de maten meten we in.",
   "Lucas, Vlakken, Latten en Mik: ook hier worden constructie en maten nog bevestigd.",
   "Lijn en Venster zijn voorbeeldontwerpen.",
-  "Minimale en maximale maten per uitvoering (nu voorbeeldwaarden).",
+  "Zijlicht en bovenlicht: maten en bevestiging bepalen we per opening.",
+  "Kleinste maten en grootste hoogte (nu voorbeeldwaarden). Een deurblad is maximaal 1000 mm breed.",
   "Assortiment houtsoorten, afwerkingen, glassoorten, grepen en kleuren.",
   "Mag reliëf samen met het parketpatroon? Nu uitgezet.",
   "Plek van het taatspunt (nu 20% van de breedte, tussen 100 en 350 mm).",
@@ -580,7 +664,6 @@ export type ConfigState = {
   room: RoomId | PhotoRoomId;
   design: string;
   exec: UitvoeringSlug;
-  leaves: 1 | 2;
   hinge: "links" | "rechts";
   pivot: "links" | "rechts";
   slide: "links" | "rechts";
@@ -588,6 +671,7 @@ export type ConfigState = {
   panels: number;
   dDoor: "geen" | "taats";
   dPos: "links" | "midden" | "rechts";
+  /** The opening in the wall, in mm; for a room divider its total size. */
   width: number;
   height: number;
   species: SpeciesId;
@@ -600,21 +684,25 @@ export type ConfigState = {
   handle: HandleId;
   metal: MetalId;
   frame: FrameId;
-  /** Fixed panel next to a hinged or pivot door (designs with `slim.sidePanel`). */
-  side: "geen" | "vast";
+  /** Side light(s) next to the door and a top light above it, in the style of the door. */
+  side: "geen" | "links" | "rechts" | "beide";
+  top: "geen" | "boven";
+  /** Chosen leaf size next to a side light or under a top light; 0 = worked out by layout(). */
+  leafW: number;
+  leafH: number;
 };
 
 export const DEFAULT_STATE: ConfigState = {
-  step: "ontwerp", room: "beton", design: "slank-10", exec: "draaideur", leaves: 1, hinge: "links", pivot: "links",
-  slide: "links", mount: "op", panels: 3, dDoor: "geen", dPos: "midden", width: 930, height: 2315, species: "noten",
+  step: "ontwerp", room: "beton", design: "slank-10", exec: "taatsdeur", hinge: "links", pivot: "links",
+  slide: "links", mount: "op", panels: 3, dDoor: "geen", dPos: "midden", width: 942, height: 2334, species: "noten",
   finish: "naturel", sheen: "mat", pattern: "recht", grain: "v", relief: "geen", glass: "helder", handle: "houtgreep",
-  metal: "zwart", frame: "smal", side: "geen",
+  metal: "zwart", frame: "geen", side: "geen", top: "geen", leafW: 0, leafH: 0,
 };
 
 export const STEPS: Array<{ id: StepId; t: string; when?: (s: ConfigState) => boolean }> = [
   { id: "ontwerp", t: "Ontwerp" },
   { id: "uitvoering", t: "Uitvoering en opstelling" },
-  { id: "maten", t: "Afmetingen" },
+  { id: "maten", t: "Opening en indeling" },
   { id: "materiaal", t: "Materialen en afwerking" },
   { id: "glas", t: "Glas", when: (s) => getDesign(s.design).hasGlass },
   { id: "beslag", t: "Beslag en details" },
@@ -627,15 +715,29 @@ export function byId<T extends { id: string }>(list: readonly T[], id: string): 
 export const getDesign = (id: string) => byId(DESIGNS, id);
 export const visibleSteps = (s: ConfigState) => STEPS.filter((st) => !st.when || st.when(s));
 
-/** Starting size in mm of a design in an uitvoering (one leaf). */
-export const defaultSize = (design: string, exec: UitvoeringSlug): [number, number] =>
-  getDesign(design).slim?.size[exec] ?? RULES[exec].def;
+/** What the opening is larger than the leaf (plus side light, plus top light), in mm — the same values as the drawing tool in /admin. */
+export function allowance(s: Pick<ConfigState, "design" | "exec" | "frame" | "mount">): [number, number] {
+  if (s.exec === "roomdivider") return [0, 0];
+  // A sliding leaf in front of the wall overlaps the opening; in the wall it stays partly in its pocket.
+  if (s.exec === "schuifdeur") return s.mount === "in" ? [-20, 12] : [-45, -25];
+  if (s.frame === "geen") return [12, 19];
+  const j = s.frame === "wandvlak" ? 4 : (getDesign(s.design).slim?.frame ?? 0.04) * 1000;
+  return [20 + 2 * j + 6, 10 + j + 11];
+}
 
-/** What a design brings along when it is chosen: its own wood, glass and (for the slim designs) side panel. */
+/** Starting size in mm of a design in an uitvoering: the opening its drawn leaf needs. */
+export function defaultSize(design: string, exec: UitvoeringSlug): [number, number] {
+  const { slim } = getDesign(design), [w, h] = slim?.size[exec] ?? RULES[exec].def;
+  if (exec === "roomdivider" || exec === "schuifdeur") return [w, h];
+  const [a, b] = allowance({ design, exec, frame: slim && exec === "taatsdeur" ? "geen" : "smal", mount: "op" });
+  return [w + a, h + b];
+}
+
+/** What a design brings along when it is chosen: its own wood and glass. */
 export function designDefaults(id: string): Partial<ConfigState> {
   const { slim } = getDesign(id);
-  if (!slim) return { species: "eik", glass: "helder", side: "geen" };
-  return { species: slim.species[0], glass: slim.glass[0] ?? "helder", side: slim.sidePanel ? "vast" : "geen" };
+  if (!slim) return { species: "eik", glass: "helder" };
+  return { species: slim.species[0], glass: slim.glass[0] ?? "helder" };
 }
 
 export const glassFor = (d: Design) =>
@@ -652,9 +754,52 @@ export function framesFor(s: ConfigState) {
   return FRAMES.filter((f) => f.id === (s.exec === "taatsdeur" ? "geen" : "smal"));
 }
 
-/** A fixed panel can stand next to a single hinged or pivot door. */
-export const canHaveSidePanel = (s: ConfigState) =>
-  !!getDesign(s.design).slim?.sidePanel && s.leaves === 1 && (s.exec === "draaideur" || s.exec === "taatsdeur");
+export type Layout = {
+  /** The door leaf, in mm. */
+  leafW: number;
+  leafH: number;
+  /** Width of the side light on each side and height of the top light; 0 = none. */
+  left: number;
+  right: number;
+  top: number;
+  /** The opening is wider or higher than one leaf can be, so it cannot do without. */
+  needSide: boolean;
+  needBoth: boolean;
+  needTop: boolean;
+  /** Room for one side light, for two, for a top light. */
+  canSide: boolean;
+  canBoth: boolean;
+  canTop: boolean;
+  /** Range of the leaf next to the chosen side light(s) and under the top light. */
+  rangeW: [number, number];
+  rangeH: [number, number];
+};
+
+/** Divide the opening: one leaf of at most 1000 mm, the rest in side lights and a top light. */
+export function layout(s: ConfigState): Layout {
+  const R = RULES[s.exec], [min, max] = RULES.licht, [a, b] = allowance(s), W = s.width - a, H = s.height - b;
+  const n = s.side === "geen" ? 0 : s.side === "beide" ? 2 : 1, up = s.top === "boven";
+  const rangeW: [number, number] = n ? [Math.max(R.w[0], W - n * max), Math.min(R.w[1], W - n * min)] : [W, W];
+  const rangeH: [number, number] = up ? [Math.max(R.h[0], H - max), Math.min(R.h[1], H - min)] : [H, H];
+  const fit = (v: number, auto: number, [lo, hi]: [number, number]) => Math.max(lo, Math.min(hi, v || auto));
+  const leafW = fit(s.leafW, rangeW[1], rangeW), leafH = fit(s.leafH, defaultSize(s.design, s.exec)[1] - allowance(s)[1], rangeH);
+  const each = n ? (W - leafW) / n : 0;
+  return {
+    leafW, leafH, left: s.side === "links" || s.side === "beide" ? each : 0, right: s.side === "rechts" || s.side === "beide" ? each : 0,
+    top: H - leafH, needSide: W > R.w[1], needBoth: W > R.w[1] + max, needTop: H > R.h[1],
+    canSide: W - min >= R.w[0], canBoth: W - 2 * min >= R.w[0] && s.mount !== "in", canTop: H - min >= R.h[0], rangeW, rangeH,
+  };
+}
+
+/** Side on which a side light goes first: away from the hinge or pivot, or where a sliding door does not go. */
+export function freeSide(s: ConfigState): "links" | "rechts" {
+  const moves = s.exec === "draaideur" ? s.hinge : s.exec === "taatsdeur" ? s.pivot : s.slide;
+  return moves === "links" ? "rechts" : "links";
+}
+
+/** The parts of a side light or top light, in the style of the design. */
+export const lightRegions = (d: Design, kind: "zij" | "boven", w: number, h: number, exec: UitvoeringSlug): Region[] =>
+  d.light ? d.light(kind, w, h, exec) : d.regions(w, h, kind === "boven" ? undefined : exec);
 
 /** Range for the number of divider panels; free-standing panels keep a workable width. */
 export function panelRange(s: ConfigState): [number, number] {
@@ -665,10 +810,15 @@ export function panelRange(s: ConfigState): [number, number] {
   return [min, Math.max(min, Math.min(max, Math.floor((s.width / 1000 + gap) / (minPanel + gap))))];
 }
 
+/** Range of the opening (or of a whole room divider), in mm. */
 export function limits(s: ConfigState): { w: [number, number]; h: [number, number] } {
   const r = RULES[s.exec];
-  const w: [number, number] = s.exec !== "roomdivider" && s.leaves === 2 ? [r.w[0] * 2, r.w[1] * 2] : r.w;
-  return { w, h: r.h };
+  if (s.exec === "roomdivider") return { w: r.w, h: r.h };
+  const [a, b] = allowance(s), up = (v: number) => Math.ceil(v / 10) * 10, lights = s.mount === "in" ? 1 : 2;
+  return {
+    w: [up(r.w[0] + a), Math.min(RULES.opening[0], Math.floor((r.w[1] + lights * RULES.licht[1] + a) / 10) * 10)],
+    h: [up(r.h[0] + b), RULES.opening[1]],
+  };
 }
 
 export function handlesFor(s: ConfigState) {
@@ -683,22 +833,16 @@ export function normalize(input: Partial<ConfigState>): ConfigState {
   const s: ConfigState = { ...DEFAULT_STATE, ...input };
   const pick = <T extends { id: string }>(list: readonly T[], v: string, fb: string) => (list.some((o) => o.id === v) ? v : fb);
   s.design = pick(DESIGNS, s.design, DESIGNS[0].id);
-  s.exec = pick(EXECS, s.exec, "draaideur") as UitvoeringSlug;
+  s.exec = pick(EXECS, s.exec, "taatsdeur") as UitvoeringSlug;
   const allowed = execsFor(getDesign(s.design));
   if (!allowed.some((e) => e.id === s.exec)) {
     // The size belonged to another uitvoering: start at the drawn one.
     s.exec = allowed[0].id;
     [s.width, s.height] = defaultSize(s.design, s.exec);
   }
-  s.room = pick([...PHOTO_ROOMS, ...ROOMS], s.room, PHOTO_ROOMS[0].id) as ConfigState["room"];
   s.species = pick(SPECIES, s.species, "eik") as SpeciesId;
   s.finish = pick(FINISHES, s.finish, "naturel") as FinishId;
   s.metal = pick(METALS, s.metal, "zwart") as MetalId;
-  s.leaves = s.exec === "roomdivider" ? 1 : s.leaves === 2 ? 2 : 1;
-  const L = limits(s);
-  s.width = clamp(Number(s.width) || L.w[0], L.w);
-  s.height = clamp(Number(s.height) || L.h[0], L.h);
-  s.panels = clamp(Number(s.panels) || RULES.roomdividerPanelen[0], panelRange(s));
   const { slim } = getDesign(s.design);
   if (slim) {
     // Solid wood: no veneer patterns or relief, sliding in front of the wall, divider panels fixed.
@@ -709,7 +853,28 @@ export function normalize(input: Partial<ConfigState>): ConfigState {
   if (!gl.some((g) => g.id === s.glass)) s.glass = gl[0]?.id ?? "helder";
   const fr = framesFor(s);
   if (!fr.some((f) => f.id === s.frame)) s.frame = fr[0].id;
-  s.side = canHaveSidePanel(s) && s.side === "vast" ? "vast" : "geen";
+  // The opening, after wood, mounting and frame: those decide what fits in it.
+  const L = limits(s);
+  s.width = clamp(Number(s.width) || L.w[0], L.w);
+  s.height = clamp(Number(s.height) || L.h[0], L.h);
+  s.panels = clamp(Number(s.panels) || RULES.roomdividerPanelen[0], panelRange(s));
+  s.leafW = Math.max(0, Math.round(Number(s.leafW)) || 0);
+  s.leafH = Math.max(0, Math.round(Number(s.leafH)) || 0);
+  if (!["links", "rechts", "beide"].includes(s.side)) s.side = "geen";
+  if (s.exec === "roomdivider") Object.assign(s, { side: "geen", top: "geen", leafW: 0, leafH: 0 });
+  else {
+    const q = layout(s), free = freeSide(s);
+    if (q.needBoth) s.side = "beide";
+    else if (q.needSide && s.side === "geen") s.side = free;
+    if (s.side === "beide" && !q.canBoth) s.side = free;
+    if (s.side !== "geen" && !q.canSide) s.side = "geen";
+    // A door that slides into the wall needs that side for itself.
+    if (s.mount === "in" && s.exec === "schuifdeur" && s.side !== "geen") s.side = free;
+    s.top = q.needTop || (s.top === "boven" && q.canTop) ? "boven" : "geen";
+    if (s.side === "geen") s.leafW = 0;
+    if (s.top === "geen") s.leafH = 0;
+  }
+  s.room = roomFor(s);
   const hs = handlesFor(s);
   if (!hs.some((h) => h.id === s.handle)) s.handle = hs[0].id;
   if (s.pattern === "parket" && !RULES.reliefMetParket) s.relief = "geen";
@@ -734,14 +899,19 @@ export function summaryRows(s: ConfigState): Array<[string, string]> {
     if (d.slim?.screen) r.push(["Opstelling", "Eén doorlopend scherm"]);
     else r.push(["Opstelling", `${s.panels} panelen${s.dDoor !== "geen" ? `, taatsdeur ${s.dPos}` : ", alleen vast"}`]);
   } else {
-    let o = s.leaves === 2 ? "Dubbel" : "Enkel";
-    if (s.exec === "draaideur" && s.leaves === 1) o += `, scharnieren ${s.hinge}`;
-    if (s.exec === "taatsdeur" && s.leaves === 1) o += `, taatspunt ${s.pivot}`;
-    if (s.exec === "schuifdeur") o += (s.leaves === 1 ? `, opent naar ${s.slide}` : "") + (s.mount === "in" ? ", in de wand" : ", voor de wand");
-    if (s.side === "vast") o += ", met vast paneel ernaast";
+    let o = "Enkele deur";
+    if (s.exec === "draaideur") o += `, scharnieren ${s.hinge}`;
+    if (s.exec === "taatsdeur") o += `, taatspunt ${s.pivot}`;
+    if (s.exec === "schuifdeur") o += `, opent naar ${s.slide}${s.mount === "in" ? ", in de wand" : ", voor de wand"}`;
     r.push(["Opstelling", o]);
   }
-  r.push(["Maat", `${s.width} × ${s.height} mm`]);
+  if (s.exec === "roomdivider") r.push(["Maat", `${s.width} × ${s.height} mm`]);
+  else {
+    const q = layout(s), mm = (v: number) => String(Math.round(v));
+    r.push(["Opening", `${s.width} × ${s.height} mm`], ["Deurblad", `${mm(q.leafW)} × ${mm(q.leafH)} mm`]);
+    if (s.side !== "geen") r.push(["Zijlicht", s.side === "beide" ? `Links en rechts, elk ${mm(q.left)} mm breed` : `${s.side === "links" ? "Links" : "Rechts"}, ${mm(q.left || q.right)} mm breed`]);
+    if (s.top !== "geen") r.push(["Bovenlicht", `${mm(q.top)} mm hoog`]);
+  }
   if (d.hasWood) {
     r.push(["Houtsoort", woodName(s)]);
     r.push(["Afwerking", `${nameOf(FINISHES, s.finish)}, ${nameOf(SHEENS, s.sheen).toLowerCase()}`]);
@@ -765,24 +935,33 @@ export function configCode(s: ConfigState): string {
 
 /** Keys stored in the shareable URL (?c=…), in a fixed order. */
 const URL_KEYS: Array<keyof ConfigState> = [
+  "design", "exec", "hinge", "pivot", "slide", "mount", "panels", "dDoor", "dPos", "width", "height",
+  "species", "finish", "sheen", "pattern", "grain", "relief", "glass", "handle", "metal", "frame", "room", "side", "top", "leafW", "leafH",
+];
+/** Links shared before 23-12-2026: with a double door, the size of the leaf, and up to 22-12-2026 without the last key. */
+const OLD_KEYS = [
   "design", "exec", "leaves", "hinge", "pivot", "slide", "mount", "panels", "dDoor", "dPos", "width", "height",
   "species", "finish", "sheen", "pattern", "grain", "relief", "glass", "handle", "metal", "frame", "room", "side",
 ];
-/** Links shared before the side panel existed (13-12 to 22-12-2026) have one key less. */
-const URL_KEYS_MIN = URL_KEYS.length - 1;
+const NUMBERS = ["leaves", "panels", "width", "height", "leafW", "leafH"];
 export function encodeState(s: ConfigState): string {
   return URL_KEYS.map((k) => String(s[k])).join("~");
 }
 export function decodeState(v: string | null | undefined): Partial<ConfigState> | null {
   if (!v) return null;
-  const parts = v.split("~");
-  if (parts.length < URL_KEYS_MIN || parts.length > URL_KEYS.length) return null;
-  const out: Record<string, string | number> = {};
-  URL_KEYS.slice(0, parts.length).forEach((k, i) => {
-    const n = Number(parts[i]);
-    out[k] = ["leaves", "panels", "width", "height"].includes(k) ? n : parts[i];
-  });
-  return out as Partial<ConfigState>;
+  const parts = v.split("~"), old = parts.length === OLD_KEYS.length || parts.length === OLD_KEYS.length - 1;
+  if (!old && parts.length !== URL_KEYS.length) return null;
+  const out = Object.fromEntries((old ? OLD_KEYS : URL_KEYS).slice(0, parts.length).map((k, i) => [k, NUMBERS.includes(k) ? Number(parts[i]) : parts[i]]));
+  if (!old) return out as Partial<ConfigState>;
+  const { leaves, side, ...rest } = out, s = { ...DEFAULT_STATE, ...rest } as ConfigState;
+  if (s.exec === "draaideur" || s.exec === "taatsdeur") {
+    // The size was the leaf: turn it into the opening, with a side light where a fixed panel stood.
+    const [a, b] = allowance(s), leaf = Math.min(RULES[s.exec].w[1], s.width / (leaves === 2 ? 2 : 1));
+    s.width = leaf * (side === "vast" ? 2 : 1) + a;
+    s.height += b;
+    if (side === "vast") s.side = freeSide(s);
+  } else if (s.exec === "schuifdeur" && leaves === 2) s.width /= 2;
+  return s;
 }
 
 /** Link that opens the configurator with these choices filled in (e.g. from a door or design page). */
