@@ -12,6 +12,7 @@ import { collecties, getCollectie } from "@/data/collecties";
 import { company } from "@/data/company";
 import { primaryCta } from "@/lib/navigation";
 import { pageMetadata } from "@/lib/seo";
+import { isModuleOn } from "@/lib/site";
 import { cn } from "@/lib/utils";
 
 /** The glass and steel collections have their own pages (app/collecties/glas and staal). */
@@ -58,9 +59,15 @@ export default async function CollectiePage({ params }: { params: Promise<{ coll
         }
       >
         <div className="mt-8 flex flex-wrap items-center gap-4">
-          <Link href={primaryCta.href} className={button()}>
-            {primaryCta.label} <Arrow />
-          </Link>
+          {c.slug === "atelier" && isModuleOn("atelier") ? (
+            <Link href="/atelier" className={button()}>
+              Deel je deur zelf in <Arrow />
+            </Link>
+          ) : (
+            <Link href={primaryCta.href} className={button()}>
+              {primaryCta.label} <Arrow />
+            </Link>
+          )}
           <a href={`tel:${company.telefoonHref}`} className={button({ variant: "text" })}>
             of bel {company.telefoon}
           </a>

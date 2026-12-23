@@ -1,11 +1,12 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import {
-  archRing, byId, fitPhoto, getDesign, getPhotoRoom, GLASS, isArched, layout, lightRegions, METALS, ROOMS, RULES, SHEENS, SLIM_DIVIDER,
+  archRing, byId, designOf, fitPhoto, getDesign, getPhotoRoom, GLASS, isArched, layout, lightRegions, METALS, ROOMS, RULES, SHEENS, SLIM_DIVIDER,
   type ConfigState, type GlassId, type PhotoRoom, type Region, type Room,
 } from "@/data/configurator";
+import type { PartId } from "@/data/atelier";
 import {
-  mottled, parquetCanvas, planksCanvas, reliefCanvas, tilesCanvas, woodCanvas, type RGB,
+  glassCanvas, mottled, parquetCanvas, planksCanvas, reliefCanvas, tilesCanvas, woodCanvas, type RGB,
 } from "@/components/configurator/textures";
 
 /**
@@ -48,6 +49,9 @@ export class ConfiguratorScene {
   private bounds = { half: 3, wallH: 2.8, depth: 6 };
   private view = { az: 0.4, pol: 0.09, dist: 5, tx: 0.35, ty: 1.2, zoom: 1 };
   private drag: { x: number; y: number } | null = null;
+  private press: { x: number; y: number } | null = null;
+  /** Atelier: called when the visitor taps a pane of the door. */
+  onPane: ((part: PartId, pane: number) => void) | null = null;
   /** Set when the door is shown in a photo: fixed camera, transparent background. */
   private photo: PhotoRoom | null = null;
   private catcher: THREE.Mesh;
@@ -198,6 +202,7 @@ export class ConfiguratorScene {
     const c = this.canvas;
     c.addEventListener("pointerdown", (e) => {
       this.drag = { x: e.clientX, y: e.clientY };
+      this.press = { ...this.drag };
       c.setPointerCapture(e.pointerId);
     });
     c.addEventListener("pointermove", (e) => {
@@ -208,7 +213,10 @@ export class ConfiguratorScene {
       this.dirty = true;
     });
     const end = () => (this.drag = null);
-    c.addEventListener("pointerup", end);
+    c.addEventListener("pointerup", (e) => {
+      end();
+      if (this.press && Math.hypot(e.clientX - this.press.x, e.clientY - this.press.y) < 6) this.tap(e.clientX, e.clientY);
+    });
     c.addEventListener("pointercancel", end);
     c.addEventListener(
       "wheel",
@@ -220,6 +228,14 @@ export class ConfiguratorScene {
       },
       { passive: false },
     );
+  }
+
+  private tap(x: number, y: number) {
+    if (!this.onPane) return;
+    const b = this.canvas.getBoundingClientRect(), ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2(((x - b.left) / b.width) * 2 - 1, 1 - ((y - b.top) / b.height) * 2), this.camera);
+    const hit = ray.intersectObject(this.doorGroup, true)[0]?.object.userData;
+    if (hit?.part) this.onPane(hit.part, hit.pane);
   }
 
   /* ---------------- photo mode ---------------- */
@@ -308,8 +324,11 @@ export class ConfiguratorScene {
     return this.mats.get(key) as T;
   }
 
-  private wood(rail = false) {
-    const s = this.s!;
+  private wood(rail = false, tone?: Region["tone"]): THREE.Material {
+    if (tone === "slot") return this.slot();
+    if (tone === "shade") return this.dimmed(this.wood(rail));
+    // "warm": stained darker, unless the whole door already is.
+    const s = tone === "warm" && (this.s!.finish === "naturel" || this.s!.finish === "wit") ? { ...this.s!, finish: "gerookt" as const } : this.s!;
     const o = { species: s.species, finish: s.finish, pattern: s.pattern, grain: rail ? ("h" as const) : s.grain };
     const k = JSON.stringify(o);
     return this.mat(`wood${k}${s.relief}${s.sheen}`, () => {
@@ -324,17 +343,28 @@ export class ConfiguratorScene {
     });
   }
 
+  /** Wood with less light: `ends` for blocks, whose vertex colours fade towards the low side. */
+  private dimmed(base: THREE.Material, ends = false) {
+    return this.mat(`dim${ends}${base.uuid}`, () => {
+      const m = (base as THREE.MeshStandardMaterial).clone();
+      if (ends) m.vertexColors = true;
+      else m.color.set("#a3968a");
+      return m;
+    });
+  }
+
   private metal() {
     const m = byId(METALS, this.s!.metal);
     return this.mat(`metal${m.id}`, () => new THREE.MeshStandardMaterial({ color: m.c, metalness: m.m, roughness: m.r }));
   }
 
   private glass(id: GlassId = this.s!.glass, across = false) {
-    const g = byId(GLASS, id), dir = across ? "h" : "v";
-    return this.mat(`glass${g.id}${dir}`, () => {
+    // In Atelier different glass sits side by side, so there the pattern itself is drawn as well.
+    const g = byId(GLASS, id), dir = across ? "h" : "v", drawn = !!g.bump && this.s!.design === "atelier";
+    return this.mat(`glass${g.id}${dir}${drawn}`, () => {
       const bump = g.bump ? this.texture(`relief${g.bump}${dir}`, () => reliefCanvas(g.bump!, dir), 1, false) : null;
       return new THREE.MeshPhysicalMaterial({
-        color: g.c, transparent: true, opacity: g.o, roughness: g.r, metalness: 0, ior: 1.5, clearcoat: 0.4,
+        color: drawn ? "#ffffff" : g.c, map: drawn ? this.texture(`pattern${g.bump}${dir}`, () => glassCanvas(g.bump!, dir)) : null, transparent: true, opacity: drawn ? 0.74 : g.o, roughness: g.r, metalness: 0, ior: 1.5, clearcoat: 0.4,
         depthWrite: false, bumpMap: bump, bumpScale: bump ? 2 : 0, envMapIntensity: 1.4,
       });
     });
@@ -386,6 +416,20 @@ export class ConfiguratorScene {
     return mesh;
   }
 
+  /** Solid block whose face slants from high to low, the same at the front and the back. */
+  private block(r: Region, uv: [number, number]) {
+    const T = r.t!, drop = 0.012, mesh = this.box(r.w, r.h, T, this.dimmed(this.wood(r.rail), true), r.x + r.w / 2, r.y + r.h / 2, 0, uv);
+    const p = mesh.geometry.attributes.position, tint = new Float32Array(p.count * 3), side = [[1, 0], [0, 1], [-1, 0], [0, -1]][r.tilt ?? 0];
+    for (let i = 0; i < p.count; i++) {
+      const low = 0.5 + (side[0] * p.getX(i)) / r.w + (side[1] * p.getY(i)) / r.h;
+      p.setZ(i, Math.sign(p.getZ(i)) * (T / 2 - drop * low));
+      tint.fill(1 - 0.5 * low, i * 3, i * 3 + 3);
+    }
+    mesh.geometry.setAttribute("color", new THREE.BufferAttribute(tint, 3));
+    mesh.geometry.computeVertexNormals();
+    return mesh;
+  }
+
   private cyl(rt: number, rb: number, h: number, m: THREE.Material, x: number, y: number, z: number, seg = 32) {
     const mesh = new THREE.Mesh(this.track(new THREE.CylinderGeometry(rt, rb, h, seg)), m);
     mesh.position.set(x, y, z);
@@ -405,12 +449,13 @@ export class ConfiguratorScene {
   /* ---------------- door ---------------- */
 
   /** One leaf: x 0..w, y 0..h, centred on z = 0, handle on the right. */
-  private leaf(w: number, h: number, opts: { uo?: number; handle?: boolean; regions?: Region[] } = {}) {
-    const d = getDesign(this.s!.design), T = d.leafT, g = new THREE.Group();
+  private leaf(w: number, h: number, opts: { uo?: number; handle?: boolean; regions?: Region[]; part?: PartId } = {}) {
+    const d = designOf(this.s!), T = d.leafT, g = new THREE.Group();
     for (const r of opts.regions ?? d.regions(w, h, this.s!.exec, isArched(this.s!))) {
-      const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
-      if (r.k === "wood" && r.path) g.add(this.extrude(r.path, r.t ?? T, this.wood(), 0, r.turn));
-      else if (r.k === "wood") g.add(this.box(r.w, r.h, r.t ?? T, this.wood(r.rail), cx, cy, 0, [cx - w / 2 + (opts.uo ?? 0), cy - h / 2]));
+      const cx = r.x + r.w / 2, cy = r.y + r.h / 2, had = g.children.length;
+      if (r.k === "wood" && r.path) g.add(this.extrude(r.path, r.t ?? T, this.wood(false, r.tone), 0, r.turn));
+      else if (r.k === "block") g.add(this.block(r, [cx * 3.7, cy * 2.3]));
+      else if (r.k === "wood") g.add(this.box(r.w, r.h, r.t ?? T, this.wood(r.rail, r.tone), cx, cy, 0, [cx - w / 2 + (opts.uo ?? 0), cy - h / 2]));
       else if (r.k === "metal") g.add(this.box(r.w, r.h, T, this.metal(), cx, cy, 0, null));
       else if (r.k === "inlay") g.add(this.box(r.w, r.h, T + 0.002, this.metal(), cx, cy, 0, null));
       else if (r.k === "rod") g.add(this.cyl(r.w / 2, r.w / 2, r.h, this.wood(), cx, cy, T / 2 - 0.003 - r.w / 2, 24));
@@ -427,13 +472,14 @@ export class ConfiguratorScene {
             g.add(this.box(bw, bh, 0.02, this.metal(), x + bw / 2, y + bh / 2, 0, null));
         }
       }
+      if (r.pane !== undefined && r.pane >= 0) for (const m of g.children.slice(had)) m.userData = { part: opts.part ?? "deur", pane: r.pane };
     }
     if (opts.handle !== false) this.handle(g, w, h, T);
     return g;
   }
 
   private handle(g: THREE.Group, w: number, h: number, T: number) {
-    const s = this.s!, d = getDesign(s.design), M = this.metal();
+    const s = this.s!, d = designOf(s), M = this.metal();
     const hy = Math.min(1.05, h * 0.45), hx = w - (d.hasWood ? 0.075 : 0.065);
     if (s.handle === "greepvlak") return; // part of the leaf itself, see regions()
     if (s.handle === "houtgreep") {
@@ -476,14 +522,14 @@ export class ConfiguratorScene {
    * divides it into the leaf, the side lights and the top light.
    */
   private buildDoor(wall: (openW: number, openH: number, arched?: boolean) => void, W: number, H: number, inPhoto = false) {
-    const s = this.s!, d = getDesign(s.design), T = d.leafT, M = this.metal();
+    const s = this.s!, d = designOf(s), T = d.leafT, M = this.metal();
     const G = this.doorGroup, R = this.roomGroup;
     const mirror = (o: THREE.Object3D) => (o.scale.x = -1);
     const q = layout(s), lw = q.leafW / 1000, lh = q.leafH / 1000, left = q.left / 1000, right = q.right / 1000, up = q.top / 1000, seam = 0.004;
     /** Side lights from x0 (width across) and the top light over the full width, standing on y0. */
     const lights = (x0: number, y0: number, across: number, h: number, z: number) => {
       const add = (kind: "zij" | "boven", x: number, y: number, w: number, ph: number, flip = false) => {
-        const g = this.leaf(w, ph, { handle: false, regions: lightRegions(d, kind, w, ph, s.exec), uo: x });
+        const g = this.leaf(w, ph, { handle: false, regions: lightRegions(d, kind, w, ph, s.exec), uo: x, part: kind });
         g.position.set(flip ? x + w : x, y, z);
         if (flip) mirror(g);
         G.add(g);

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { Configurator } from "@/components/configurator/configurator";
 import { Arrow } from "@/components/ui/arrow";
 import { button } from "@/components/ui/button";
@@ -35,9 +35,11 @@ const STAPPEN = [
 export default async function ConfiguratorPage({ searchParams }: { searchParams: Promise<{ c?: string }> }) {
   if (!isModuleOn("configurator")) notFound();
   const { c } = await searchParams;
+  const initial = decodeState(c);
+  if (initial?.design === "atelier" && isModuleOn("atelier")) redirect(`/atelier?c=${encodeURIComponent(c!)}`);
   return (
     <>
-      <Configurator initial={decodeState(c)} />
+      <Configurator initial={initial} />
 
       <section className={cn(container, "py-24 lg:py-32")}>
         <div className="grid gap-12 lg:grid-cols-12 lg:gap-16">

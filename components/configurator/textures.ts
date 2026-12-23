@@ -181,6 +181,31 @@ export function reliefCanvas(kind: string, dir: GrainId) {
   return dir === "h" ? rot90(c) : c;
 }
 
+/** Light and dark of patterned glass, for where the bump alone shows too little. 1 canvas = 1 m, same pitch as reliefCanvas(). */
+export function glassCanvas(kind: "glas" | "blokjes", dir: GrainId) {
+  const n = kind === "glas" ? 83 : 50, q = kind === "glas" ? 12 : 20, px = n * q, c = canvas(px), x = c.getContext("2d")!;
+  if (kind === "glas") {
+    for (let i = 0; i < n; i++) {
+      const gr = x.createLinearGradient(i * q, 0, (i + 1) * q, 0);
+      [[0, "#f4f8f5"], [0.35, "#d3dcd7"], [0.8, "#87958f"], [1, "#e6ede9"]].forEach(([at, col]) => gr.addColorStop(at as number, col as string));
+      x.fillStyle = gr;
+      x.fillRect(i * q, 0, q, px);
+    }
+  } else {
+    x.fillStyle = "#8b9993";
+    x.fillRect(0, 0, px, px);
+    for (let i = 0; i < n; i++)
+      for (let j = 0; j < n; j++) {
+        const gr = x.createLinearGradient(i * q, j * q, (i + 1) * q, (j + 1) * q);
+        gr.addColorStop(0, "#f6faf7");
+        gr.addColorStop(1, "#bcc8c2");
+        x.fillStyle = gr;
+        x.fillRect(i * q + 3, j * q + 3, q - 6, q - 6);
+      }
+  }
+  return dir === "h" ? rot90(c) : c;
+}
+
 /** Soft mottled noise — plaster, concrete, rug. 1 canvas = `meters`. */
 export function mottled(px: number, meters: number, base: RGB, opts: { blot: number; speck: number; seed: number; pores?: boolean; lines?: number }) {
   const c = canvas(px), x = c.getContext("2d")!, r = rng(opts.seed), S = px / meters;

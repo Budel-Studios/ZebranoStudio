@@ -18,6 +18,8 @@ export const SITE_NAME = "Zebrano Studio";
 export const MODULES = {
   /** Door configurator (/configurator) — 3D, sample range in data/configurator.ts (since 13-12-2026). */
   configurator: true,
+  /** "Atelier" (/atelier) — the visitor divides the door himself; sample limits in data/atelier.ts (since 23-12-2026). */
+  atelier: true,
   /** "Alle projecten" — only real projects with permission (data/projecten.ts). */
   projecten: false,
   /** "Studiojournaal" (/journaal) — articles in data/journaal.ts (since 23-12-2026). */

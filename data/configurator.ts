@@ -1,3 +1,7 @@
+import {
+  ATELIER_T, atelierRegions, clearRect, encodeAtelier, hasDepth, hasDirection, isWoodFill, letter, mirrorPanes, parseAtelier, shifted, WOOD_FILLS,
+  type Clear, type Pane, type PartId,
+} from "@/data/atelier";
 import { getSteelDoor } from "@/data/staaldeuren";
 import type { UitvoeringSlug } from "@/data/uitvoeringen";
 
@@ -22,7 +26,7 @@ import type { UitvoeringSlug } from "@/data/uitvoeringen";
  */
 
 export type Prijs = number | null;
-export type RegionKind = "wood" | "glass" | "metal" | "inlay" | "rod";
+export type RegionKind = "wood" | "glass" | "metal" | "inlay" | "rod" | "block";
 export type Region = {
   k: RegionKind;
   x: number;
@@ -41,6 +45,12 @@ export type Region = {
   path?: Array<[number, number]>;
   /** Direction of the grain of a shaped part, in degrees from vertical. */
   turn?: number;
+  /** Wood: "slot" = the black bottom of a groove, "warm" = darker stained behind laths, "shade" = the bottom of open grooves, where less light comes. */
+  tone?: "slot" | "warm" | "shade";
+  /** Block with a slanting face: the side that lies low (0 right, 1 top, 2 left, 3 bottom). */
+  tilt?: 0 | 1 | 2 | 3;
+  /** Atelier: number of the pane this part belongs to; -1 for a bar. */
+  pane?: number;
 };
 
 export type Design = {
@@ -67,6 +77,8 @@ export type Design = {
   execNote?: string;
   /** Only offered in these uitvoeringen; leave out for all four. */
   execs?: UitvoeringSlug[];
+  /** Divided by the visitor on /atelier (data/atelier.ts); not in the list of designs. */
+  atelier?: boolean;
   /** Slim solid-wood construction: fixed wood, own frame, wooden rail cover, free-standing panels. */
   slim?: {
     /** Glass types this design is offered in; the first is the drawn one. */
@@ -534,7 +546,24 @@ export const DESIGNS: Design[] = [
     },
     prijs: null,
   },
+  {
+    // The visitor's own division (Robbert, 23-12-2026). designOf() fills in the panes and the thickness.
+    id: "atelier",
+    name: "Atelier",
+    status: "Eigen indeling, massief hout",
+    text: "Je deelt de deur zelf in, met per vak je eigen glas, hout of 3D-structuur.",
+    hasWood: true,
+    hasGlass: false,
+    leafT: ATELIER_T.vlak,
+    handles: ["houtgreep"],
+    regions: (w, h, exec) => slimFrame(w, h, slimRail(exec)),
+    prijs: null,
+    atelier: true,
+    slim: { glass: [], size: SLIM_SIZE, glassY: 0.027, grip: [1.06, 0.36], frame: 0.03, species: ["eik", "noten", "wenge"] },
+  },
 ];
+/** The ready-made designs of /configurator. */
+export const READY_DESIGNS = DESIGNS.filter((d) => !d.atelier);
 
 export type Option<T extends string = string> = { id: T; name: string; sub?: string; prijs?: Prijs };
 
@@ -754,6 +783,15 @@ export const PRICING: { enabled: boolean; currency: "EUR"; calc: (s: ConfigState
   calc: () => null,
 };
 
+/** Open points shown at the overview of /atelier. */
+export const ATELIER_QUESTIONS = [
+  "Bij elke eigen indeling rekenen we de constructie na, ook het gewicht en de draaipunten.",
+  "Kleinste maat van een vak, breedte van de roeden en het grootste aantal vakken (nu voorbeeldwaarden).",
+  "Het assortiment glassoorten. Er komen nog soorten bij.",
+  "De deurdikte van 68 mm bij een 3D-structuur.",
+  "Zijlicht en bovenlicht: maten en bevestiging bepalen we per opening.",
+];
+
 export const OPEN_QUESTIONS = [
   "Bo, Blokjesglas en Guus: de constructie wordt nog nagerekend en de maten meten we in.",
   "Lucas, Mees, Latten, Mik, Jim, Jesse en Merle: ook hier worden constructie en maten nog bevestigd.",
@@ -767,7 +805,7 @@ export const OPEN_QUESTIONS = [
   "Wandvlak alleen bij draaideuren of ook bij taatsdeuren?",
 ];
 
-export type StepId = "ontwerp" | "uitvoering" | "maten" | "materiaal" | "glas" | "beslag" | "overzicht";
+export type StepId = "ontwerp" | "indeling" | "uitvoering" | "maten" | "materiaal" | "glas" | "beslag" | "overzicht";
 
 export type ConfigState = {
   step: StepId;
@@ -801,17 +839,20 @@ export type ConfigState = {
   /** Chosen leaf size next to a side light or under a top light; 0 = worked out by layout(). */
   leafW: number;
   leafH: number;
+  /** Atelier: the panes of the door, the side light and the top light (encodeAtelier()); empty for the other designs. */
+  panes: string;
 };
 
 export const DEFAULT_STATE: ConfigState = {
   step: "ontwerp", room: "beton", design: "walnoot-03", exec: "taatsdeur", hinge: "links", pivot: "links",
   slide: "links", mount: "op", panels: 3, dDoor: "geen", dPos: "midden", width: 942, height: 2334, species: "noten",
   finish: "naturel", sheen: "mat", pattern: "recht", grain: "v", relief: "geen", glass: "ribbel", handle: "houtgreep",
-  metal: "zwart", frame: "geen", side: "geen", top: "geen", leafW: 0, leafH: 0,
+  metal: "zwart", frame: "geen", side: "geen", top: "geen", leafW: 0, leafH: 0, panes: "",
 };
 
 export const STEPS: Array<{ id: StepId; t: string; when?: (s: ConfigState) => boolean }> = [
-  { id: "ontwerp", t: "Ontwerp" },
+  { id: "ontwerp", t: "Ontwerp", when: (s) => !getDesign(s.design).atelier },
+  { id: "indeling", t: "Indeling en vakken", when: (s) => !!getDesign(s.design).atelier },
   { id: "uitvoering", t: "Uitvoering en opstelling" },
   { id: "maten", t: "Opening en indeling" },
   { id: "materiaal", t: "Materialen en afwerking" },
@@ -825,6 +866,41 @@ export function byId<T extends { id: string }>(list: readonly T[], id: string): 
 }
 export const getDesign = (id: string) => byId(DESIGNS, id);
 export const visibleSteps = (s: ConfigState) => STEPS.filter((st) => !st.when || st.when(s));
+
+/** Side a leaf hangs or slides on; on the right the leaf is drawn mirrored. */
+export const movesTo = (s: ConfigState) => (s.exec === "draaideur" ? s.hinge : s.exec === "taatsdeur" ? s.pivot : s.slide);
+
+/** The design as this visitor has it: for Atelier with his own panes, and a thicker leaf when one of them has a 3D structure. */
+export function designOf(s: ConfigState): Design {
+  const d = getDesign(s.design);
+  if (!d.atelier) return d;
+  const a = parseAtelier(s.panes), T = hasDepth(a) ? ATELIER_T.diep : ATELIER_T.vlak;
+  // The panes are stored as the visitor sees them, so undo the mirroring of the leaf or of a side light on the left.
+  const part = (list: Pane[], w: number, h: number, rail: number, mirrored: boolean) => [
+    ...slimFrame(w, h, rail), ...atelierRegions(mirrored ? mirrorPanes(list) : list, STILE, rail, { w: w - 2 * STILE, h: h - 2 * rail }, a.bar, T),
+  ];
+  return {
+    ...d,
+    leafT: T,
+    slim: { ...d.slim!, glassY: T / 2 },
+    regions: (w, h, exec) => part(a.deur, w, h, slimRail(exec), exec !== "roomdivider" && movesTo(s) === "rechts"),
+    light: (kind, w, h, exec) => (kind === "zij" ? part(a.zij, w, h, slimRail(exec), s.side === "links") : part(a.boven, w, h, STILE, false)),
+  };
+}
+
+/** Atelier: size of a part and of the area inside its frame, in metres. Null when this door does not have that part. */
+export function partSize(s: ConfigState, part: PartId): { w: number; h: number; x: number; y: number; clear: Clear } | null {
+  const rail = slimRail(s.exec), box = (w: number, h: number, low: number, high: number) => ({ w, h, x: STILE, y: low, clear: { w: w - 2 * STILE, h: h - low - high } });
+  if (s.exec === "roomdivider") {
+    const gap = SLIM_DIVIDER.gap;
+    return part === "deur" ? box((s.width / 1000 - (s.panels - 1) * gap) / s.panels, s.height / 1000, STILE, STILE) : null;
+  }
+  const q = layout(s), seam = 0.004;
+  if (part === "deur") return box(q.leafW / 1000, q.leafH / 1000, rail, rail);
+  if (part === "zij") return s.side === "geen" ? null : box((q.left || q.right) / 1000 - seam, q.leafH / 1000, rail, rail);
+  // See lightRegions(): over a pivot door the lower rail of the top light is higher.
+  return s.top === "geen" ? null : box((q.left + q.leafW + q.right) / 1000, q.top / 1000 - seam, rail, STILE);
+}
 
 /** What the opening is larger than the leaf (plus side light, plus top light), in mm — the same values as the drawing tool in /admin. */
 export function allowance(s: Pick<ConfigState, "design" | "exec" | "frame" | "mount">): [number, number] {
@@ -913,8 +989,7 @@ export function layout(s: ConfigState): Layout {
 
 /** Side on which a side light goes first: away from the hinge or pivot, or where a sliding door does not go. */
 export function freeSide(s: ConfigState): "links" | "rechts" {
-  const moves = s.exec === "draaideur" ? s.hinge : s.exec === "taatsdeur" ? s.pivot : s.slide;
-  return moves === "links" ? "rechts" : "links";
+  return movesTo(s) === "links" ? "rechts" : "links";
 }
 
 /** The parts of a side light or top light, in the style of the design. */
@@ -922,7 +997,7 @@ export function lightRegions(d: Design, kind: "zij" | "boven", w: number, h: num
   const make = (height: number) => (d.light ? d.light(kind, w, height, exec) : d.regions(w, height, kind === "boven" ? undefined : exec));
   // Over a pivot door the lower rail is 65 mm as well: the upper pivot sits in it.
   const extra = kind === "boven" && d.slim ? slimRail(exec) - STILE : 0;
-  return extra ? make(h - extra).map((r) => (r.y === 0 ? { ...r, h: r.h + extra } : { ...r, y: r.y + extra })) : make(h);
+  return extra ? make(h - extra).map((r) => (r.y === 0 ? { ...r, h: r.h + extra } : shifted(r, 0, extra))) : make(h);
 }
 
 /** The leaf and its frame have a round top: only as a hinged door without a side light or top light. A round leaf on a pivot, 70 mm from its edge, would turn into the wall. */
@@ -968,6 +1043,7 @@ export function normalize(input: Partial<ConfigState>): ConfigState {
     s.exec = allowed[0].id;
     [s.width, s.height] = defaultSize(s.design, s.exec);
   }
+  s.panes = getDesign(s.design).atelier ? encodeAtelier(parseAtelier(s.panes)) : "";
   s.species = pick(SPECIES, s.species, "eik") as SpeciesId;
   s.finish = pick(FINISHES, s.finish, "naturel") as FinishId;
   s.metal = pick(METALS, s.metal, "zwart") as MetalId;
@@ -1019,6 +1095,27 @@ export const woodName = (s: ConfigState) =>
 /** The slim designs hide their steel: only the hinges of a hinged door are visible metal. */
 export const showsMetal = (s: ConfigState) => !getDesign(s.design).slim || s.exec === "draaideur";
 
+/** "Ribbelglas, liggend" — what is in a pane. */
+export function fillName(p: Pick<Pane, "fill" | "dir">): string {
+  const name = isWoodFill(p.fill) ? byId(WOOD_FILLS, p.fill).name : nameOf(GLASS, p.fill), glass = isWoodFill(p.fill) || /glas$/i.test(name) ? name : `${name} glas`;
+  return hasDirection(p.fill) ? `${glass}, ${p.dir === "v" ? "staand" : "liggend"}` : glass;
+}
+/** Atelier: every pane with its fill and clear size, per part. */
+function paneRows(s: ConfigState): Array<[string, string]> {
+  const a = parseAtelier(s.panes), parts: Array<[PartId, string]> = [["deur", ""], ["zij", "Zijlicht, "], ["boven", "Bovenlicht, "]];
+  return [
+    ["Deurdikte", `${Math.round(designOf(s).leafT * 1000)} mm${hasDepth(a) ? ", door de 3D-structuur" : ""}`],
+    ["Roeden", `${a.bar} mm breed`],
+    ...parts.flatMap(([part, label]) => {
+      const q = partSize(s, part);
+      return !q ? [] : a[part].map((p, i): [string, string] => {
+        const c = clearRect(p, q.clear, a.bar);
+        return [label ? `${label}vak ${letter(i)}` : `Vak ${letter(i)}`, `${fillName(p)}, ${Math.round(c.w * 1000)} × ${Math.round(c.h * 1000)} mm`];
+      });
+    }),
+  ];
+}
+
 /** The configuration as label/value rows — overview, summary and the e-mail. */
 export function summaryRows(s: ConfigState): Array<[string, string]> {
   const d = getDesign(s.design);
@@ -1040,6 +1137,7 @@ export function summaryRows(s: ConfigState): Array<[string, string]> {
     if (s.side !== "geen") r.push(["Zijlicht", s.side === "beide" ? `Links en rechts, elk ${mm(q.left)} mm breed` : `${s.side === "links" ? "Links" : "Rechts"}, ${mm(q.left || q.right)} mm breed`]);
     if (s.top !== "geen") r.push(["Bovenlicht", `${mm(q.top)} mm hoog`]);
   }
+  if (d.atelier) r.push(...paneRows(s));
   if (d.hasWood) {
     r.push(["Houtsoort", woodName(s)]);
     r.push(["Afwerking", `${nameOf(FINISHES, s.finish)}, ${nameOf(SHEENS, s.sheen).toLowerCase()}`]);
@@ -1075,15 +1173,17 @@ const OLD_KEYS = [
 export const OLD_DESIGNS: Record<string, string> = { "slank-10": "walnoot-03" };
 const NUMBERS = ["leaves", "panels", "width", "height", "leafW", "leafH"];
 export function encodeState(s: ConfigState): string {
-  return URL_KEYS.map((k) => String(s[k])).join("~");
+  // Only an Atelier link has the panes behind it, so the other links stay as they were.
+  return URL_KEYS.map((k) => String(s[k])).join("~") + (s.panes ? `~${s.panes}` : "");
 }
 export function decodeState(v: string | null | undefined): Partial<ConfigState> | null {
   if (!v) return null;
   const parts = v.split("~"), old = parts.length === OLD_KEYS.length || parts.length === OLD_KEYS.length - 1;
+  const own = parts.length === URL_KEYS.length + 1 ? parts.pop() : "";
   if (!old && parts.length !== URL_KEYS.length) return null;
   const out = Object.fromEntries((old ? OLD_KEYS : URL_KEYS).slice(0, parts.length).map((k, i) => [k, NUMBERS.includes(k) ? Number(parts[i]) : parts[i]]));
   out.design = OLD_DESIGNS[out.design] ?? out.design;
-  if (!old) return out as Partial<ConfigState>;
+  if (!old) return { ...out, panes: own } as Partial<ConfigState>;
   const { leaves, side, ...rest } = out, s = { ...DEFAULT_STATE, ...rest } as ConfigState;
   if (s.exec === "draaideur" || s.exec === "taatsdeur") {
     // The size was the leaf: turn it into the opening, with a side light where a fixed panel stood.
@@ -1095,11 +1195,22 @@ export function decodeState(v: string | null | undefined): Partial<ConfigState> 
   return s;
 }
 
+/** Atelier has its own page. */
+export const configPath = (design: string) => (getDesign(design).atelier ? "/atelier" : "/configurator");
+
 /** Link that opens the configurator with these choices filled in (e.g. from a door or design page). */
 export function configuratorHref(p: Partial<ConfigState> = {}): string {
   const design = p.design ?? DEFAULT_STATE.design, exec = p.exec ?? getDesign(design).start ?? DEFAULT_STATE.exec;
   // Without a size, start at the default size of this design in this uitvoering.
   const [width, height] = defaultSize(design, exec);
-  return `/configurator?c=${encodeState(normalize({ ...designDefaults(design), width, height, ...(p.width ? {} : drawnLight({ ...DEFAULT_STATE, ...p, design, exec })), ...p, exec }))}`;
+  return `${configPath(design)}?c=${encodeState(normalize({ ...designDefaults(design), width, height, ...(p.width ? {} : drawnLight({ ...DEFAULT_STATE, ...p, design, exec })), ...p, exec }))}`;
 }
 export const inConfigurator = (designId: string) => DESIGNS.some((d) => d.id === designId);
+
+/** What /atelier opens with: the shared division, or the drawn starting point. */
+export function atelierStart(c?: string): Partial<ConfigState> {
+  const shared = decodeState(c);
+  if (shared?.design === "atelier") return { ...shared, step: "indeling" };
+  const [width, height] = defaultSize("atelier", DEFAULT_STATE.exec);
+  return { ...designDefaults("atelier"), design: "atelier", step: "indeling", width, height };
+}

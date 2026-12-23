@@ -123,6 +123,7 @@ export const footerColumns: Array<{ title: string; links: Array<{ label: string;
       { label: "Materialen", href: "/materialen" },
       { label: "Materialenbibliotheek", href: "/materialenbibliotheek", module: "materialenbibliotheek" },
       { label: "Stel je deur samen", href: "/configurator", module: "configurator" },
+      { label: "Atelier: deel zelf je deur in", href: "/atelier", module: "atelier" },
     ],
   },
   {

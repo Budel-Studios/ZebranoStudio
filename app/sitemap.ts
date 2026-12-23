@@ -23,6 +23,7 @@ const paths: string[] = [
     ? ["/materialenbibliotheek", ...MATERIALS.map((m) => `/materialenbibliotheek/${m.slug}`)]
     : []),
   ...(isModuleOn("configurator") ? ["/configurator"] : []),
+  ...(isModuleOn("atelier") ? ["/atelier"] : []),
   "/collecties",
   ...collecties.map((c) => `/collecties/${c.slug}`),
   ...GLASS_DOORS.map((d) => `/collecties/glas/${d.slug}`),

@@ -7,11 +7,13 @@ import { submitAanvraag } from "@/app/contact/actions";
 import { Arrow } from "@/components/ui/arrow";
 import { button } from "@/components/ui/button";
 import {
-  configCode, defaultSize, designDefaults, DESIGNS, drawnLight, EXECS, execsFor, encodeState, FINISHES, fitPhoto, framesFor, freeSide, getDesign, getPhotoRoom, GLASS,
+  ATELIER_QUESTIONS, configCode, configPath, defaultSize, designDefaults, designOf, drawnLight, EXECS, execsFor, encodeState, FINISHES, fitPhoto, framesFor, freeSide, getDesign, getPhotoRoom, GLASS,
   glassFor, GRAINS, handlesFor, layout, lightRegions, limits, panelRange, METALS, nameOf,
-  isArched, normalize, OPEN_QUESTIONS, PATTERNS, photoRoomsFor, RELIEFS, ROOMS, RULES, SHEENS, showsMetal, speciesFor, summaryRows, visibleSteps, woodName,
+  isArched, normalize, OPEN_QUESTIONS, PATTERNS, photoRoomsFor, READY_DESIGNS, RELIEFS, ROOMS, RULES, SHEENS, showsMetal, speciesFor, summaryRows, visibleSteps, woodName,
   type ConfigState, type Design, type Option, type PhotoRoom, type Region,
 } from "@/data/configurator";
+import { parseAtelier } from "@/data/atelier";
+import { PaneEditor, type PaneSelection } from "@/components/configurator/pane-editor";
 import { woodBase, woodCanvas, type WoodOpts } from "@/components/configurator/textures";
 import type { ConfiguratorScene } from "@/components/configurator/scene";
 import { track } from "@/lib/track";
@@ -76,7 +78,7 @@ function Options<K extends keyof ConfigState>({
 
 const partFill = (d: Design, s: ConfigState) => {
   const c = `rgb(${woodBase(d.slim && !d.slim.species.includes(s.species) ? d.slim.species[0] : s.species, s.finish).join(",")})`;
-  return (r: Region) => ({ fill: r.k === "wood" || r.k === "rod" ? c : r.k === "glass" ? "#cfdcd8" : "var(--color-foreground)", fillOpacity: r.k === "glass" ? 0.75 : 1 });
+  return (r: Region) => ({ fill: r.tone === "slot" ? "#171412" : r.k === "wood" || r.k === "rod" || r.k === "block" ? c : r.k === "glass" ? "#cfdcd8" : "var(--color-foreground)", fillOpacity: r.k === "glass" ? 0.75 : 1 });
 };
 
 const outline = (p: Array<[number, number]>) => `M${p.map((q) => q.join(" ")).join("L")}Z`;
@@ -100,7 +102,7 @@ function DesignDrawing({ d, s }: { d: Design; s: ConfigState }) {
 
 /** Front view of the opening with its sizes: which part is the door, which part is side light or top light. */
 function OpeningDrawing({ s }: { s: ConfigState }) {
-  const d = getDesign(s.design), q = layout(s), fill = partFill(d, s), W = s.width / 1000, H = s.height / 1000;
+  const d = designOf(s), q = layout(s), fill = partFill(d, s), W = s.width / 1000, H = s.height / 1000;
   const lw = q.leafW / 1000, lh = q.leafH / 1000, l = q.left / 1000, r = q.right / 1000, up = q.top / 1000;
   const arched = isArched(s), x0 = (W - lw - l - r) / 2, f = Math.max(W, H) * 0.045, y1 = H + f * 1.5, ink = "var(--color-foreground)";
   const part = (key: string, x: number, y: number, w: number, h: number, regions: Region[], flip = false, arched = false) => (
@@ -226,9 +228,11 @@ function PhotoBackdrop({ base, fit, arched }: { base: PhotoRoom; fit: PhotoRoom;
   return <canvas ref={ref} role="img" aria-label={`Ruimte: ${base.sub.toLowerCase()}`} className="absolute inset-0 size-full select-none" />;
 }
 
-export function Configurator({ initial }: { initial: Partial<ConfigState> | null }) {
+/** With `atelier` (/atelier) the visitor divides the door himself; the first step is then the drawing board. */
+export function Configurator({ initial, atelier = false }: { initial: Partial<ConfigState> | null; atelier?: boolean }) {
   const router = useRouter();
   const [s, setS] = useState<ConfigState>(() => normalize(initial ?? {}));
+  const [selection, setSelection] = useState<PaneSelection>({ part: "deur", panes: [] });
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const hostRef = useRef<HTMLDivElement>(null);
@@ -292,6 +296,11 @@ export function Configurator({ initial }: { initial: Partial<ConfigState> | null
       .then(({ ConfiguratorScene }) => {
         if (!alive || !frameRef.current || !canvasRef.current) return;
         sceneRef.current = new ConfiguratorScene(frameRef.current, canvasRef.current);
+        if (atelier)
+          sceneRef.current.onPane = (part, pane) => {
+            setSelection({ part, panes: [pane] });
+            setS((prev) => ({ ...prev, step: "indeling" }));
+          };
         setStatus("ready");
       })
       .catch(() => alive && setStatus("error"));
@@ -300,7 +309,7 @@ export function Configurator({ initial }: { initial: Partial<ConfigState> | null
       sceneRef.current?.dispose();
       sceneRef.current = null;
     };
-  }, []);
+  }, [atelier]);
 
   // Stage size, to place the photo so its door opening stays in view.
   useEffect(() => {
@@ -347,6 +356,7 @@ export function Configurator({ initial }: { initial: Partial<ConfigState> | null
     `${s.exec === "roomdivider" ? "" : "opening "}${s.width} × ${s.height} mm`,
     ...(s.side !== "geen" ? [s.side === "beide" ? "twee zijlichten" : "zijlicht"] : []),
     ...(s.top !== "geen" ? ["bovenlicht"] : []),
+    ...(d.atelier ? [`${parseAtelier(s.panes).deur.length} ${parseAtelier(s.panes).deur.length === 1 ? "vak" : "vakken"}`] : []),
     ...(d.hasWood ? [`${woodName(s)}, ${nameOf(FINISHES, s.finish).toLowerCase()}`] : []),
     ...(d.hasGlass ? [nameOf(GLASS, s.glass).toLowerCase() + (d.hasWood && !/glas$/i.test(nameOf(GLASS, s.glass)) ? " glas" : "")] : []),
     ...(d.slim ? [] : [`${nameOf(METALS, s.metal).toLowerCase()} beslag`]),
@@ -354,10 +364,12 @@ export function Configurator({ initial }: { initial: Partial<ConfigState> | null
 
   return (
     <section className="px-3 pb-3 pt-[76px] sm:px-4 sm:pt-[84px] lg:h-[100svh]">
-      <h1 className="sr-only">Stel je deur samen in 3D</h1>
-      <div className="mx-auto grid h-full max-w-[1600px] gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(380px,460px)]">
+      <h1 className="sr-only">{atelier ? "Atelier: deel je deur zelf in" : "Stel je deur samen in 3D"}</h1>
+      <div className={cn("mx-auto grid h-full max-w-[1600px] grid-cols-1 gap-3", atelier ? "lg:grid-cols-[minmax(0,1fr)_minmax(440px,540px)]" : "lg:grid-cols-[minmax(0,1fr)_minmax(380px,460px)]")}>
         {/* 3D view */}
-        <div ref={hostRef} className="sticky top-[72px] z-10 h-[46svh] min-h-[300px] overflow-hidden rounded-sm bg-sand sm:top-[80px] lg:relative lg:top-0 lg:h-full">
+        <div ref={hostRef} className={cn("z-10 h-[46svh] min-h-[300px] overflow-hidden rounded-sm bg-sand lg:relative lg:top-0 lg:h-full",
+          // On a phone the drawing board needs the whole screen.
+          s.step === "indeling" ? "relative" : "sticky top-[72px] sm:top-[80px]")}>
           {photo && (
             // eslint-disable-next-line @next/next/no-img-element
             <img src={photo.src} alt="" aria-hidden className="absolute inset-0 size-full scale-110 object-cover opacity-70 blur-2xl" />
@@ -437,7 +449,7 @@ export function Configurator({ initial }: { initial: Partial<ConfigState> | null
           </div>
 
           <div ref={bodyRef} className="flex-1 px-5 pb-8 pt-7 sm:px-7 lg:overflow-y-auto">
-            <StepBody s={s} set={set} d={d} rows={rows} onSent={() => router.push("/bedankt")} />
+            <StepBody s={s} set={set} d={d} selection={selection} onSelect={setSelection} rows={rows} onSent={() => router.push("/bedankt")} />
           </div>
 
           <div className="sticky bottom-0 flex gap-2.5 border-t bg-background px-5 py-4 sm:px-7 lg:static lg:rounded-b-sm">
@@ -459,7 +471,7 @@ export function Configurator({ initial }: { initial: Partial<ConfigState> | null
   );
 }
 
-function StepBody({ s, set, d, rows, onSent }: { s: ConfigState; set: (p: Partial<ConfigState>) => void; d: Design; rows: Array<[string, string]>; onSent: () => void }) {
+function StepBody({ s, set, d, rows, onSent, selection, onSelect }: { selection: PaneSelection; onSelect: (v: PaneSelection) => void; s: ConfigState; set: (p: Partial<ConfigState>) => void; d: Design; rows: Array<[string, string]>; onSent: () => void }) {
   const head = (eyebrow: string, title: string, lead: ReactNode) => (
     <>
       <p className="eyebrow">{eyebrow}</p>
@@ -484,7 +496,7 @@ function StepBody({ s, set, d, rows, onSent }: { s: ConfigState; set: (p: Partia
         <>
           {head("Collectie", "Kies je ontwerp", "Het ontwerp bepaalt de vlakverdeling en de materialen. Daarna kies je hoe de deur opengaat.")}
           <div className="grid gap-2">
-            {DESIGNS.map((x) => (
+            {READY_DESIGNS.map((x) => (
               <button key={x.id} type="button" aria-pressed={s.design === x.id} onClick={() => set({ design: x.id })}
                 className={cn(optCls(s.design === x.id), "grid grid-cols-[76px_minmax(0,1fr)] items-center gap-4")}>
                 <DesignDrawing d={x} s={s} />
@@ -498,11 +510,19 @@ function StepBody({ s, set, d, rows, onSent }: { s: ConfigState; set: (p: Partia
           </div>
         </>
       );
+    case "indeling":
+      return (
+        <>
+          <p className="eyebrow">Atelier</p>
+          <h2 className="mb-5 mt-3 text-3xl leading-[1.08] sm:text-[2.125rem]">Deel je deur zelf in</h2>
+          <PaneEditor s={s} set={set} selection={selection} onSelect={onSelect} />
+        </>
+      );
     case "uitvoering": {
       const r = panelRange(s);
       return (
         <>
-          {head("Uitvoering", d.execs?.[0] === "roomdivider" ? "Vast in de ruimte" : "Hoe gaat hij open?", d.execs ? `${d.name} is getekend als ${nameOf(EXECS, d.execs[0]).toLowerCase()}.` : d.execNote ?? "Elk ontwerp is een enkele deur en staat standaard op taats. Je kunt hem ook als draaideur, schuifdeur of roomdivider kiezen.")}
+          {head("Uitvoering", d.execs?.[0] === "roomdivider" ? "Vast in de ruimte" : "Hoe gaat hij open?", d.execs ? `${d.name} is getekend als ${nameOf(EXECS, d.execs[0]).toLowerCase()}.` : d.execNote ?? (d.atelier ? "Je eigen indeling blijft gelijk, hoe de deur ook opengaat. Een roomdivider krijgt in elk paneel dezelfde indeling." : "Elk ontwerp is een enkele deur en staat standaard op taats. Je kunt hem ook als draaideur, schuifdeur of roomdivider kiezen."))}
           <Group title="Uitvoering">
             <div className="grid grid-cols-2 gap-2">
               {execsFor(d).map((x) => (
@@ -630,7 +650,7 @@ function StepBody({ s, set, d, rows, onSent }: { s: ConfigState; set: (p: Partia
       if (d.slim)
         return (
           <>
-            {head("Materiaal", "Massief hout", `${d.name} maken we van ${woodName(s).toLowerCase()}, zonder fineer. Je kiest de kleur en de glans.`)}
+            {head("Materiaal", "Massief hout", `${d.atelier ? "Je deur" : d.name} maken we van ${woodName(s).toLowerCase()}, zonder fineer. Je kiest de kleur en de glans.`)}
             {d.slim.species.length > 1 && <Group title="Houtsoort">{sw("species", speciesFor(d))}</Group>}
             <Group title="Kleur en afwerking">{sw("finish", FINISHES)}</Group>
             <Group title="Glans"><Options k="sheen" s={s} set={set} list={SHEENS} /></Group>
@@ -690,7 +710,7 @@ function StepBody({ s, set, d, rows, onSent }: { s: ConfigState; set: (p: Partia
     case "overzicht":
       return (
         <>
-          {head("Overzicht", `Jouw ${d.name}`, "Klopt alles? Vraag een voorstel aan. We nemen contact met je op om je deur samen verder uit te werken.")}
+          {head("Overzicht", d.atelier ? "Jouw ontwerp" : `Jouw ${d.name}`, "Klopt alles? Vraag een voorstel aan. We nemen contact met je op om je deur samen verder uit te werken.")}
           <dl className="mb-6 border-t">
             {rows.map(([k, v]) => (
               <div key={k} className="grid grid-cols-[minmax(0,10em)_minmax(0,1fr)] gap-3 border-b py-2.5 text-[0.9375rem]">
@@ -702,7 +722,7 @@ function StepBody({ s, set, d, rows, onSent }: { s: ConfigState; set: (p: Partia
           <details className="mb-7 border-b pb-3">
             <summary className="cursor-pointer text-sm font-medium">Nog te bevestigen in deze eerste versie</summary>
             <ul className="mt-2.5 list-disc space-y-1 pl-5 text-sm text-muted-foreground">
-              {OPEN_QUESTIONS.map((q) => <li key={q}>{q}</li>)}
+              {(d.atelier ? ATELIER_QUESTIONS : OPEN_QUESTIONS).map((q) => <li key={q}>{q}</li>)}
             </ul>
           </details>
           <RequestForm s={s} onSent={onSent} />
@@ -731,34 +751,33 @@ function RequestForm({ s, onSent }: { s: ConfigState; onSent: () => void }) {
     ].filter(Boolean);
     if (missing.length) return setError(`Vul nog in: ${missing.join(", ")}.`);
     const code = configCode(s);
-    const link = `${window.location.origin}/configurator?c=${encodeState(s)}`;
+    const link = `${window.location.origin}${configPath(s.design)}?c=${encodeState(s)}`;
     const bericht = [
-      `Aanvraag via de configurator (${code})`,
+      `Aanvraag via ${getDesign(s.design).atelier ? "Atelier" : "de configurator"} (${code})`,
+      `Configuratie openen: ${link}`,
       "",
       ...summaryRows(s).map(([k, val]) => `${k}: ${val}`),
       `Getoond in de ruimte: ${getPhotoRoom(s.room)?.name ?? nameOf(ROOMS, s.room)} (alleen sfeer)`,
-      "",
-      `Configuratie openen: ${link}`,
       ...(v("opmerking") ? ["", `Opmerking: ${v("opmerking")}`] : []),
     ].join("\n");
     const payload = new FormData();
     payload.set("data", JSON.stringify({
       type, reden: "voorstel", producten: [s.exec], naam: v("naam"), bedrijf: v("bedrijf"), email: v("email"),
-      telefoon: v("telefoon"), plaats: v("plaats"), bericht: bericht.slice(0, 3000), privacyAkkoord: true, website: v("website"),
+      telefoon: v("telefoon"), plaats: v("plaats"), bericht: bericht.slice(0, 6000), privacyAkkoord: true, website: v("website"),
     }));
     setBusy(true);
     setError(null);
     const res = await submitAanvraag(payload).catch(() => ({ ok: false as const, error: "Versturen is niet gelukt. Probeer het later opnieuw." }));
     setBusy(false);
     if (res.ok) {
-      track("generate_lead", { form: "aanvraag", wens: type, location: "configurator" });
+      track("generate_lead", { form: "aanvraag", wens: type, location: getDesign(s.design).atelier ? "atelier" : "configurator" });
       onSent();
     } else setError(res.error);
   }
 
   return (
     <form onSubmit={onSubmit} noValidate className="grid grid-cols-1 gap-3.5 min-[421px]:grid-cols-2"
-      onInput={() => { if (!started.current) { started.current = true; track("form_start", { form: "aanvraag", location: "configurator" }); } }}>
+      onInput={() => { if (!started.current) { started.current = true; track("form_start", { form: "aanvraag", location: getDesign(s.design).atelier ? "atelier" : "configurator" }); } }}>
       <div className="col-span-full grid grid-cols-2 gap-2" role="radiogroup" aria-label="Ik ben">
         {(["particulier", "zakelijk"] as const).map((t) => (
           <button key={t} type="button" role="radio" aria-checked={type === t} onClick={() => setType(t)} className={optCls(type === t)}>

@@ -54,7 +54,7 @@ export const aanvraagSchema = z
       .default("")
       .refine((v) => v === "" || /^[0-9+()\s-]{8,}$/.test(v), "Vul een geldig telefoonnummer in."),
     plaats: z.string().trim().max(80).optional().default(""),
-    bericht: z.string().trim().min(10, "Vertel ons in een paar woorden wat je zoekt.").max(3000, "Maximaal 3000 tekens."),
+    bericht: z.string().trim().min(10, "Vertel ons in een paar woorden wat je zoekt.").max(6000, "Maximaal 6000 tekens."),
     privacyAkkoord: z.literal(true, { message: "Ga akkoord met de privacyverklaring om te versturen." }),
     // Honeypot — must stay empty. Real visitors never see this field.
     website: z.string().max(0).optional().default(""),
