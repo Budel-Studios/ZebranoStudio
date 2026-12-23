@@ -7,12 +7,13 @@ import { button } from "@/components/ui/button";
 import { container } from "@/components/ui/primitives";
 import { execsFor, glassFor, speciesFor } from "@/data/configurator";
 import {
-  buildDoor, canSidePanel, change, check, encodeTech, leafSize, openingFor, TECH_DESIGNS, techDesign, toggleSidePanel, type TechInput,
+  buildDoor, change, check, divide, encodeTech, leafSize, type Lights, openingFor, TECH_DESIGNS, techDesign, type TechInput,
 } from "@/lib/tekening/model";
 import { buildModelSpace, buildSheets } from "@/lib/tekening/sheets";
 import { cn } from "@/lib/utils";
 
 const field = "h-10 w-full rounded-sm border border-input bg-card px-3 text-sm tabular-nums";
+const LIGHTS: Array<{ id: Lights; name: string }> = [{ id: "geen", name: "Geen" }, { id: "links", name: "Links" }, { id: "rechts", name: "Rechts" }, { id: "beide", name: "Links en rechts" }];
 const valid = (i: TechInput) => Object.keys(check(i)).length === 0;
 
 function save(data: BlobPart, type: string, name: string) {
@@ -47,7 +48,13 @@ export function DrawingTool({ initial, date }: { initial: TechInput; date: strin
   const sheets = useMemo(() => buildSheets(door, { project: title, date }), [door, title, date]);
 
   const errors = check(draft), blocked = !valid(draft), design = techDesign(draft.design);
-  const divider = draft.exec === "roomdivider", screen = !!design.slim?.screen, byLeaf = !divider && basis === "blad";
+  const divider = draft.exec === "roomdivider", screen = !!design.slim?.screen, sized = Number.isFinite(draft.width) && Number.isFinite(draft.height);
+  // With side lights or a top light the opening is leading and the leaf gets its own fields.
+  const split = divider || !sized ? null : divide(draft), lit = !!split && (split.lights !== "geen" || split.topLight), byLeaf = !divider && !lit && basis === "blad";
+  const forced = split && [
+    ...(split.needSide ? ["Een deurblad is maximaal 1000 mm breed. Bij deze breedte hoort een zijlicht."] : []),
+    ...(split.needTop ? ["Bij deze hoogte hoort een bovenlicht."] : []),
+  ];
   const [lw, lh] = leafSize(draft), width = byLeaf ? lw : draft.width, height = byLeaf ? lh : draft.height;
   const setSize = (w: number, h: number) => {
     const [ow, oh] = byLeaf ? openingFor(draft, w, h) : [w, h];
@@ -81,7 +88,7 @@ export function DrawingTool({ initial, date }: { initial: TechInput; date: strin
         </div>
         <div className="flex flex-wrap gap-3">
           <button type="button" className={button()} disabled={blocked} onClick={() => download("pdf")}>
-            <Download strokeWidth={1.25} className="size-4" aria-hidden /> PDF, 3 x A3
+            <Download strokeWidth={1.25} className="size-4" aria-hidden /> PDF, {sheets.length} x A3
           </button>
           <button type="button" className={button({ variant: "outline" })} disabled={blocked} onClick={() => download("dxf")}>
             <Download strokeWidth={1.25} className="size-4" aria-hidden /> DXF, 1:1
@@ -99,7 +106,7 @@ export function DrawingTool({ initial, date }: { initial: TechInput; date: strin
 
           <fieldset className="space-y-4 border-t pt-6">
             <legend className="sr-only">Maten in mm</legend>
-            {!divider && (
+            {!divider && !lit && (
               <Choice label="Ik geef de maat van" value={basis} onChange={setBasis} options={[["opening", "Wandopening"], ["blad", "Deurblad"]]} />
             )}
             <div className="grid grid-cols-2 gap-3">
@@ -110,14 +117,20 @@ export function DrawingTool({ initial, date }: { initial: TechInput; date: strin
               {divider && !screen && <NumberField label="Panelen" unit="stuks" value={draft.panels} error={!!errors.panels} onChange={(panels) => set({ panels })} />}
               {divider && !screen && <NumberField label="Tussenruimte" value={draft.gap} error={!!errors.gap} onChange={(gap) => set({ gap })} />}
             </div>
-            {canSidePanel(draft) && (
-              <>
-                <Choice label="Vast paneel ernaast" value={draft.sidePanel ? "ja" : "nee"} onChange={(v) => update(toggleSidePanel(good, v === "ja"))} options={[["ja", "Ja"], ["nee", "Nee"]]} />
-                {draft.sidePanel && (
-                  <NumberField label="Breedte vast paneel" value={draft.sidePanelWidth} error={!!errors.sidePanelWidth}
-                    onChange={(v) => set(byLeaf ? { sidePanelWidth: v, width: draft.width - draft.sidePanelWidth + v } : { sidePanelWidth: v })} />
-                )}
-              </>
+            {!divider && (
+              <Select<Lights> label="Zijlicht" value={split?.lights ?? draft.lights} onChange={(lights) => set({ lights, leafW: 0 })}
+                options={LIGHTS.filter((o) => !(split?.needBoth ? o.id !== "beide" : split?.needSide && o.id === "geen"))} />
+            )}
+            {!divider && (
+              <Choice label="Bovenlicht" value={split?.topLight ?? draft.topLight ? "ja" : "nee"} onChange={(v) => set({ topLight: v === "ja", leafH: 0 })}
+                options={split?.needTop ? [["ja", "Ja"]] : [["nee", "Nee"], ["ja", "Ja"]]} />
+            )}
+            {forced?.map((t) => <p key={t} className="text-[0.8125rem] leading-relaxed text-muted-foreground">{t}</p>)}
+            {lit && split && (
+              <div className="grid grid-cols-2 gap-3">
+                {split.lights !== "geen" && <NumberField label="Breedte deurblad" value={lw} error={!!errors.leafW} onChange={(leafW) => set({ leafW })} />}
+                {split.topLight && <NumberField label="Hoogte deurblad" value={lh} error={!!errors.leafH} onChange={(leafH) => set({ leafH })} />}
+              </div>
             )}
             {!divider && <Choice label={sideLabel} value={draft.side} onChange={(side) => set({ side })} options={[["links", "Links"], ["rechts", "Rechts"]]} />}
             {blocked && (
@@ -227,7 +240,7 @@ function Choice<T extends string>({ label, value, options, onChange }: { label: 
   return (
     <div role="radiogroup" aria-labelledby={id}>
       <p id={id} className="mb-1.5 text-[0.8125rem] text-muted-foreground">{label}</p>
-      <div className="grid grid-cols-2 gap-1 rounded-sm border border-input bg-card p-1">
+      <div className={cn("grid gap-1 rounded-sm border border-input bg-card p-1", options.length > 1 && "grid-cols-2")}>
         {options.map(([v, name]) => (
           <label key={v} className={cn("cursor-pointer rounded-[2px] py-1.5 text-center text-sm has-focus-visible:outline has-focus-visible:outline-ring", v === value && "bg-primary text-primary-foreground")}>
             <input type="radio" name={id} className="sr-only" checked={v === value} onChange={() => onChange(v)} />

@@ -1,10 +1,12 @@
-import { DESIGNS, EXECS, RULES, type GlassId, type SpeciesId } from "@/data/configurator";
+import { allowance, DEFAULT_STATE, DESIGNS, EXECS, layout, RULES, type ConfigState, type GlassId, type Layout, type SpeciesId } from "@/data/configurator";
 import type { UitvoeringSlug } from "@/data/uitvoeringen";
 
 /**
  * Parametric construction of the slim solid-wood doors, for the drawing tool
  * on /admin. Same rules as the owner's drawing scripts (collectie, slank,
- * uitvoeringen, ontwerp10, ontwerp11), but for every size.
+ * uitvoeringen, ontwerp10, ontwerp11, ontwerp14), but for every size. How an
+ * opening is divided into leaf, side lights and top light comes from layout()
+ * in data/configurator.ts, so the 3D configurator and the drawings agree.
  *
  * Everything in mm. x = right, y = depth (front face of the leaf = 0, + is
  * behind it), z = up from the finished floor. Not structurally calculated.
@@ -32,7 +34,7 @@ export type Part = {
   hidden: boolean;
   /** Tenon length per end. */
   pen: number;
-  /** Cross-section (x, y) of a moulded upright part; otherwise it is a box. */
+  /** Cross-section of a moulded part, (x, y) when it stands and (y, z) when it lies; otherwise it is a box. */
   prof?: Pt[];
   /** Corner radius in the front view. */
   round?: number;
@@ -56,6 +58,7 @@ export type Leaf = {
 export type Detail = { t: "H" | "V"; box: Rect; name: string; at?: number };
 export type Span = [number, number];
 
+export type Lights = "geen" | "links" | "rechts" | "beide";
 export type TechInput = {
   design: string;
   exec: UitvoeringSlug;
@@ -65,8 +68,12 @@ export type TechInput = {
   wall: number;
   /** Side of the hinges or pivot; for a sliding door the side it opens to. */
   side: "links" | "rechts";
-  sidePanel: boolean;
-  sidePanelWidth: number;
+  /** Chosen side lights; an opening that is too wide for one leaf gets one anyway, see divide(). */
+  lights: Lights;
+  topLight: boolean;
+  /** Size of the leaf next to a side light and under a top light; 0 = as large as fits. */
+  leafW: number;
+  leafH: number;
   panels: number;
   gap: number;
   species: SpeciesId;
@@ -126,7 +133,7 @@ const WOOD: Partial<Record<SpeciesId, Door["wood"]>> = {
 /** Designs that can be drawn, with their drawing number. A new design needs its construction here. */
 const TECH: Record<string, string> = {
   "slank-10": "10", "walnoot-02": "02", "walnoot-03": "03", "walnoot-05": "05",
-  "massief-11": "11", "massief-12": "12", "massief-13": "13",
+  "massief-11": "11", "massief-12": "12", "massief-13": "13", "massief-14": "14",
 };
 export const TECH_DESIGNS = DESIGNS.filter((d) => TECH[d.id] && d.slim);
 export const techDesign = (id: string) => TECH_DESIGNS.find((d) => d.id === id) ?? TECH_DESIGNS[0];
@@ -136,42 +143,43 @@ export const nl = (v: number, digits = 1) => String(Math.round(v * 10 ** digits)
 
 // ---------- sizes: wall opening <-> leaf ----------
 
-/** What the opening is larger than the leaf (or leaf plus fixed panel). */
-function allowance(i: Pick<TechInput, "design" | "exec" | "sidePanel">): [number, number] {
-  const J = frameWidth(i.design);
-  if (i.exec === "draaideur") return [20 + 2 * J + 2 * GAP, 10 + J + GAP + LZ0];
-  if (i.exec === "taatsdeur") return [12, TZ + TTOP];
-  if (i.exec === "schuifdeur") return [-45, -25];
-  return [0, 0];
+const asConfig = (i: TechInput): ConfigState => ({
+  ...DEFAULT_STATE, design: i.design, exec: i.exec, frame: i.exec === "taatsdeur" ? "geen" : "smal", mount: "op", width: i.width, height: i.height,
+  side: i.lights, top: i.topLight ? "boven" : "geen", leafW: i.leafW, leafH: i.leafH,
+});
+
+export type Division = Layout & { lights: Lights; topLight: boolean };
+/** Divide the opening into leaf, side lights and top light. Adds a light when one leaf cannot fill the opening. */
+export function divide(i: TechInput): Division {
+  const first = layout(asConfig(i)), n = { ...i };
+  if (first.needBoth) n.lights = "beide";
+  // The first side light goes on the closing side, away from the hinge or pivot.
+  else if (first.needSide && i.lights === "geen") n.lights = i.side === "links" ? "rechts" : "links";
+  if (first.needTop) n.topLight = true;
+  return { ...layout(asConfig(n)), lights: n.lights, topLight: n.topLight };
 }
-export const canSidePanel = (i: Pick<TechInput, "design" | "exec">) =>
-  !!techDesign(i.design).slim!.sidePanel && (i.exec === "draaideur" || i.exec === "taatsdeur");
 
 export function leafSize(i: TechInput): [number, number] {
-  const [a, b] = allowance(i);
-  if (i.exec === "roomdivider") {
-    if (techDesign(i.design).slim!.screen) return [i.width, i.height];
-    return [Math.floor((i.width - (i.panels - 1) * i.gap) / i.panels), i.height];
-  }
-  return [i.width - a - (i.sidePanel ? i.sidePanelWidth : 0), i.height - b];
+  if (i.exec !== "roomdivider") { const q = divide(i); return [q.leafW, q.leafH]; }
+  if (techDesign(i.design).slim!.screen) return [i.width, i.height];
+  return [Math.floor((i.width - (i.panels - 1) * i.gap) / i.panels), i.height];
 }
-/** Opening that belongs to a leaf of this size. */
+/** Opening that belongs to a single leaf of this size, without side lights or top light. */
 export function openingFor(i: TechInput, leafW: number, leafH: number): [number, number] {
-  const [a, b] = allowance(i);
-  return [leafW + a + (i.sidePanel ? i.sidePanelWidth : 0), leafH + b];
+  const [a, b] = allowance(asConfig(i));
+  return [leafW + a, leafH + b];
 }
 
 export function defaults(design: string, exec: UitvoeringSlug): TechInput {
   const d = techDesign(design), slim = d.slim!;
   const e = d.execs && !d.execs.includes(exec) ? d.execs[0] : exec;
   const base: TechInput = {
-    design: d.id, exec: e, width: 0, height: 0, wall: 100, side: "rechts", sidePanel: false, sidePanelWidth: 930, panels: 3, gap: 220,
-    species: slim.species[0], glass: slim.glass[0] ?? "helder", gripCentre: slim.grip[0] * 1000,
+    design: d.id, exec: e, width: 0, height: 0, wall: 100, side: "rechts", lights: "geen", topLight: false, leafW: 0, leafH: 0, panels: 3, gap: 220,
+    // The recessed grip of Mik is measured from the bottom of the leaf.
+    species: slim.species[0], glass: slim.glass[0] ?? "helder", gripCentre: slim.grip[0] * 1000 + (TECH[d.id] === "14" ? (e === "taatsdeur" ? TZ : LZ0) : 0),
   };
-  base.sidePanel = canSidePanel(base);
-  if (base.sidePanel) base.side = "links";
   if (e === "roomdivider") [base.width, base.height] = slim.size.roomdivider;
-  else [base.width, base.height] = openingFor(base, 930, 2315);
+  else [base.width, base.height] = openingFor(base, ...(slim.size.taatsdeur));
   return base;
 }
 
@@ -180,33 +188,42 @@ export function change(prev: TechInput, design: string, exec: UitvoeringSlug): T
   const n = defaults(design, exec), keep = (...k: Array<keyof TechInput>) => Object.assign(n, Object.fromEntries(k.map((q) => [q, prev[q]])));
   if ((n.exec === "roomdivider") !== (prev.exec === "roomdivider")) return n;
   if (n.exec === "roomdivider") return keep("height", "gap", ...(techDesign(n.design).slim!.screen === techDesign(prev.design).slim!.screen ? (["width", "panels"] as const) : []));
-  keep("height", "wall");
-  if (n.sidePanel === prev.sidePanel) keep("width", "side", "sidePanelWidth");
+  // An untouched door moves to the drawn size of the new design; a size someone entered stays.
+  const start = defaults(prev.design, prev.exec);
+  if (prev.width !== start.width || prev.height !== start.height || prev.lights !== "geen" || prev.topLight) keep("width", "height", "lights", "topLight", "leafW", "leafH");
+  keep("wall", "side");
   if (n.design === prev.design) keep("species", "glass", "gripCentre");
+  // The leaf may no longer fit next to the light: let it follow the opening again.
+  const e = check(n);
+  if (e.leafW) n.leafW = 0;
+  if (e.leafH) n.leafH = 0;
   return n;
-}
-/** With or without the fixed panel: the leaf keeps its size, the opening follows. */
-export function toggleSidePanel(i: TechInput, on: boolean): TechInput {
-  const [w, h] = leafSize(i), n = { ...i, sidePanel: on && canSidePanel(i) }, [width, height] = openingFor(n, w, h);
-  return { ...n, width, height };
 }
 
 /** The chosen values in the page address (?t=…), so a drawing can be reopened or shared. */
-const KEYS = ["design", "exec", "width", "height", "wall", "side", "sidePanel", "sidePanelWidth", "panels", "gap", "species", "glass", "gripCentre"] as const;
+const KEYS = ["design", "exec", "width", "height", "wall", "side", "lights", "topLight", "leafW", "leafH", "panels", "gap", "species", "glass", "gripCentre"] as const;
+/** Links from the first days (23-12-2026), with one fixed panel next to the door. */
+const OLD_KEYS = ["design", "exec", "width", "height", "wall", "side", "sidePanel", "sidePanelWidth", "panels", "gap", "species", "glass", "gripCentre"] as const;
 export const encodeTech = (i: TechInput) => KEYS.map((k) => String(i[k])).join("~");
 export function decodeTech(v: unknown): TechInput {
   const parts = typeof v === "string" ? v.split("~") : [], first = defaults(TECH_DESIGNS[0].id, "taatsdeur");
-  if (parts.length !== KEYS.length) return first;
-  const q = Object.fromEntries(KEYS.map((k, n) => [k, parts[n]])) as Record<(typeof KEYS)[number], string>;
+  const old = parts.length === OLD_KEYS.length;
+  if (parts.length !== KEYS.length && !old) return first;
+  const q: Partial<Record<(typeof KEYS)[number] | (typeof OLD_KEYS)[number], string>> = Object.fromEntries((old ? OLD_KEYS : KEYS).map((k, n) => [k, parts[n]]));
   const d = TECH_DESIGNS.find((x) => x.id === q.design), exec = EXECS.find((e) => e.id === q.exec)?.id;
   if (!d || !exec) return first;
   const n = defaults(d.id, exec), slim = d.slim!;
   if (n.exec !== exec) return n;
   const i: TechInput = {
     ...n, width: Number(q.width), height: Number(q.height), wall: Number(q.wall), side: q.side === "links" ? "links" : "rechts",
-    sidePanel: q.sidePanel === "true" && canSidePanel(n), sidePanelWidth: Number(q.sidePanelWidth), panels: Number(q.panels), gap: Number(q.gap),
+    lights: (["links", "rechts", "beide"] as const).find((x) => x === q.lights) ?? "geen", topLight: q.topLight === "true",
+    leafW: Number(q.leafW ?? 0), leafH: Number(q.leafH ?? 0), panels: Number(q.panels), gap: Number(q.gap),
     species: slim.species.find((x) => x === q.species) ?? n.species, glass: slim.glass.find((x) => x === q.glass) ?? n.glass, gripCentre: Number(q.gripCentre),
   };
+  if (q.sidePanel === "true") {
+    i.lights = i.side === "links" ? "rechts" : "links";
+    i.leafW = i.width - allowance(asConfig(i))[0] - Number(q.sidePanelWidth);
+  }
   return Object.keys(check(i)).length ? n : i;
 }
 
@@ -219,7 +236,6 @@ export function check(i: TechInput): Partial<Record<keyof TechInput, string>> {
   };
   if (i.exec !== "roomdivider") {
     num("wall", 70, 500);
-    if (i.sidePanel) num("sidePanelWidth", 250, 1500);
   }
   if (i.exec === "roomdivider") {
     num("width", 300, 8000);
@@ -231,9 +247,19 @@ export function check(i: TechInput): Partial<Record<keyof TechInput, string>> {
     }
     return e;
   }
-  const [w, h] = leafSize(i);
-  if (!e.sidePanelWidth && !(w >= 400 && w <= 1600)) e.width = `Het deurblad wordt ${Number.isFinite(w) ? nl(w) : "?"} mm breed. Dat moet 400 tot 1600 mm zijn.`;
-  if (!(h >= 1800 && h <= 3300)) e.height = `Het deurblad wordt ${Number.isFinite(h) ? nl(h) : "?"} mm hoog. Dat moet 1800 tot 3300 mm zijn.`;
+  const [a, b] = allowance(asConfig(i)), [maxW, maxH] = RULES.opening, [minL] = RULES.licht, bad = (v: number) => !Number.isFinite(v);
+  if (bad(i.width) || i.width < 400 + a || i.width > maxW) e.width = `Vul een breedte in tussen ${nl(400 + a)} en ${nl(maxW)} mm.`;
+  if (bad(i.height) || i.height < 1800 + b || i.height > maxH) e.height = `Vul een hoogte in tussen ${nl(1800 + b)} en ${nl(maxH)} mm.`;
+  if (e.width || e.height) return e;
+  const q = divide(i), sides = q.lights === "beide" ? 2 : 1;
+  if (q.lights !== "geen" && !(sides === 2 ? q.canBoth : q.canSide))
+    e.width = `Voor ${sides === 2 ? "twee zijlichten" : "een zijlicht"} moet de opening minstens ${nl(RULES[i.exec].w[0] + sides * minL + a)} mm breed zijn.`;
+  if (q.topLight && !q.canTop) e.height = `Voor een bovenlicht moet de opening minstens ${nl(RULES[i.exec].h[0] + minL + b)} mm hoog zijn.`;
+  const range = (k: "leafW" | "leafH", [lo, hi]: [number, number]) => {
+    if (bad(i[k]) || (i[k] !== 0 && (i[k] < lo || i[k] > hi))) e[k] = `Vul voor het deurblad een maat in tussen ${nl(lo)} en ${nl(hi)} mm.`;
+  };
+  if (q.lights !== "geen" && !e.width) range("leafW", q.rangeW);
+  if (q.topLight && !e.height) range("leafH", q.rangeH);
   num("gripCentre", 700, 1400);
   return e;
 }
@@ -301,10 +327,21 @@ export function subtract(base: Rect, holes: Rect[]): Pt[][] {
 export const rectPts = (r: Rect): Pt[] => [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]];
 const polyArea = (p: Pt[]) => Math.abs(p.reduce((t, a, i) => { const b = p[(i + 1) % p.length]; return t + a[0] * b[1] - b[0] * a[1]; }, 0)) / 2;
 
+/** Where a line at u crosses a closed shape (u, v), as pairs of v. */
+function cross(shape: Pt[], u: number): Span[] {
+  const v: number[] = [];
+  shape.forEach((a, i) => {
+    const b = shape[(i + 1) % shape.length];
+    if (a[0] > u !== b[0] > u) v.push(a[1] + ((u - a[0]) / (b[0] - a[0])) * (b[1] - a[1]));
+  });
+  v.sort((a, b) => a - b);
+  return Array.from({ length: Math.floor(v.length / 2) }, (_, i): Span => [v[2 * i], v[2 * i + 1]]);
+}
 /** Horizontal section at height z, as loops in (x, y). */
 export function sectionH(p: Part, z: number): Pt[][] {
   if (!(p.r[1] < z && z < p.r[3])) return [];
-  if (p.prof) return [p.prof];
+  if (p.prof && p.dir === "v") return [p.prof];
+  if (p.prof) return cross(p.prof.map(([y, h]): Pt => [h, y]), z).map(([a, b]) => rectPts([p.r[0], a, p.r[2], b]));
   const base: Rect = [p.r[0], p.y0, p.r[2], p.y1];
   const loops = subtract(base, p.cuts.filter((c) => c.r[1] < z && z < c.r[3]).map((c): Rect => [c.r[0], c.y0, c.r[2], c.y1]));
   if (p.tube && p.dir === "v") loops.push(rectPts(grow(base, -2)));
@@ -313,17 +350,7 @@ export function sectionH(p: Part, z: number): Pt[][] {
 /** Vertical section at x, as loops in (y, z). */
 export function sectionV(p: Part, x: number): Pt[][] {
   if (!(p.r[0] < x && x < p.r[2])) return [];
-  if (p.prof) {
-    const ys: number[] = [];
-    p.prof.forEach((a, i) => {
-      const b = p.prof![(i + 1) % p.prof!.length];
-      if (a[0] > x !== b[0] > x) ys.push(a[1] + ((x - a[0]) / (b[0] - a[0])) * (b[1] - a[1]));
-    });
-    ys.sort((a, b) => a - b);
-    const out: Pt[][] = [];
-    for (let i = 0; i + 1 < ys.length; i += 2) out.push(rectPts([ys[i], p.r[1], ys[i + 1], p.r[3]]));
-    return out;
-  }
+  if (p.prof) return p.dir === "h" ? [p.prof] : cross(p.prof, x).map(([a, b]) => rectPts([a, p.r[1], b, p.r[3]]));
   const base: Rect = [p.y0, p.r[1], p.y1, p.r[3]];
   const loops = subtract(base, p.cuts.filter((c) => c.r[0] < x && x < c.r[2]).map((c): Rect => [c.y0, c.r[1], c.y1, c.r[3]]));
   if (p.tube && p.dir === "h") loops.push(rectPts(grow(base, -2)));
@@ -335,7 +362,7 @@ export function partSize(p: Part): [number, number, number] {
   return p.dir === "v" ? [h + 2 * p.pen, w, p.y1 - p.y0] : [w + 2 * p.pen, h, p.y1 - p.y0];
 }
 export function partVolume(p: Part): number {
-  if (p.prof) return polyArea(p.prof) * (p.r[3] - p.r[1]);
+  if (p.prof) return polyArea(p.prof) * (p.dir === "v" ? p.r[3] - p.r[1] : p.r[2] - p.r[0]);
   const t = p.y1 - p.y0;
   let v = area(p.r) * t;
   if (p.round) v -= (4 - Math.PI) * p.round ** 2 * t;
@@ -359,7 +386,7 @@ const NOTE_GLASS = "Glas opsluiten met stelblokjes in de hoeken en rondom lijmen
 const NOTE_CALC = "Laat raamwerk, hoeklassen en beslag narekenen door een constructeur.";
 const NOTE_RODS = "Staven met ronde pen Ø16 x 15 mm in boven- en onderregel.";
 const GLASS_WORD: Record<string, string> = {
-  "10": "glas in één vlak", "02": "drie glasvelden", "03": "glas in één vlak", "05": "ronde staven voor het glas", "11": "raster van twaalf vakken", "12": "negen vakken",
+  "10": "glas in één vlak", "02": "drie glasvelden", "03": "glas in één vlak", "05": "ronde staven voor het glas", "11": "raster van twaalf vakken", "12": "negen vakken", "14": "smalle strook met ingelaten greepvlak en geribbeld paneel",
 };
 
 /** Vlakken: panes as fractions of the glazed area (left, right, bottom, top), and the bars between them. */
@@ -368,10 +395,32 @@ const PANES: Array<[number, number, number, number, GlassId, boolean?]> = [
   [0.34, 0.62, 0.56, 0.8, "blokjes"], [0.34, 1, 0.4, 0.56, "ribbel", true], [0, 0.66, 0.14, 0.4, "ribbel", true],
   [0.66, 1, 0, 0.4, "ribbel"], [0, 0.66, 0, 0.14, "helder"],
 ];
-const BARS: Array<["v" | "h", number, number, number]> = [
+/** The same in one column (side light) and one row (top light). */
+const SIDE_PANES: typeof PANES = [[0, 1, 0, 0.14, "helder"], [0, 1, 0.14, 0.4, "ribbel", true], [0, 1, 0.4, 0.56, "ribbel"], [0, 1, 0.56, 0.8, "blokjes"], [0, 1, 0.8, 1, "ribbel"]];
+const SIDE_BARS: Bar[] = [["h", 0.14, 0, 1], ["h", 0.4, 0, 1], ["h", 0.56, 0, 1], ["h", 0.8, 0, 1]];
+const TOP_PANES: typeof PANES = [[0, 0.62, 0, 1, "ribbel"], [0.62, 1, 0, 1, "helder"]];
+const TOP_BARS: Bar[] = [["v", 0.62, 0, 1]];
+type Bar = ["v" | "h", number, number, number];
+const BARS: Bar[] = [
   ["v", 0.62, 0.56, 1], ["h", 0.8, 0, 0.62], ["h", 0.88, 0.62, 1], ["h", 0.56, 0.34, 1],
   ["v", 0.34, 0.4, 0.8], ["h", 0.4, 0, 1], ["v", 0.66, 0, 0.4], ["h", 0.14, 0, 0.66],
 ];
+
+type LightKind = "zij" | "boven";
+type LeafOptions = {
+  group?: string; steel?: "koker" | "taats" | "schuif"; fixed?: boolean; flip?: boolean;
+  /** Side light or top light, in the style of the design. */
+  kind?: LightKind;
+  /** Bottom and top rail, when they differ from the usual ones. */
+  rb?: number; rt?: number;
+  /** Bottom and top of the leaf next to a side light. */
+  beside?: Span;
+  /** Ceiling plate of the pivot sits in the bottom rail: 65 mm high, with the steel above it. */
+  plate?: boolean;
+  /** Shift in depth. */
+  dy?: number;
+};
+const pivotRail = (i: TechInput) => i.exec === "taatsdeur";
 
 class Builder {
   parts: Part[] = [];
@@ -399,20 +448,20 @@ class Builder {
   }
 
   /** One leaf or fixed panel: solid wood around a hidden steel frame, with its glass. */
-  leaf(id: string, x0: number, x1: number, z0: number, z1: number, o: { group?: string; steel?: "koker" | "taats" | "schuif"; fixed?: boolean; flip?: boolean } = {}) {
+  leaf(id: string, x0: number, x1: number, z0: number, z1: number, o: LeafOptions = {}) {
     const { nr } = this, group = o.group ?? "Deurblad", steel = o.steel ?? "koker", pivot = steel === "taats", slide = steel === "schuif";
-    // A fixed panel next to a pivot door has the same 65 mm rails, measured from the leaf beside it.
-    const rb = pivot ? TR : o.group === "Vast paneel" && this.i.exec === "taatsdeur" ? TZ + TR : S;
-    const rt = pivot ? TR : o.group === "Vast paneel" && this.i.exec === "taatsdeur" ? TTOP + TR : S;
+    const rb = o.rb ?? (pivot ? TR : S), rt = o.rt ?? (pivot ? TR : S), kind = o.kind, first = this.parts.length, firstGlass = this.glass.length;
+    // Bars in a side light line up with those in the leaf beside it.
+    const [w0, w1] = o.beside ?? [z0, z1];
     const [ly, gy, yb] = nr === "05" ? [35, 37.5, 46] : [22, 24, 33];
     const a = x0 + S, c = x1 - S;
     this.leaves.push({ id, r: [x0, z0, x1, z1], fixed: !!o.fixed });
 
     const main = this.i.glass;
     let fields: Array<[number, number, GlassId]> = [[z0 + rb, z1 - rt, main]];
-    if (nr === "02") {
+    if (nr === "02" && kind !== "boven") {
       const [lo, hi] = this.i.exec === "roomdivider" ? [300, 360] : [290, 290];
-      fields = [[z0 + rb, z0 + lo, "helder"], [z0 + lo + 36, z1 - hi - 36, main], [z1 - hi, z1 - rt, "helder"]];
+      fields = [[z0 + rb, w0 + lo, "helder"], [w0 + lo + 36, w1 - hi - 36, main], [w1 - hi, z1 - rt, "helder"]];
     }
     const rebates: Cut[] = fields.map(([u, v]) => ({ r: [a - SP, u - SP, c + SP, v + SP], y0: ly, y1: LT + 1 }));
     const grooves: Cut[] = [
@@ -420,7 +469,7 @@ class Builder {
       { r: [x1 - ST1, z0 - 1, x1 + 1, z1 + 1], y0: SY[0], y1: SY[1] },
       ...(pivot
         ? [{ r: [x0 + ST0, z0 - 1, x1 - ST0, z0 + UH] as Rect, y0: UY[0], y1: UY[1] }, { r: [x0 + ST0, z1 - UH, x1 - ST0, z1 + 1] as Rect, y0: UY[0], y1: UY[1] }]
-        : [{ r: [x0 - 1, z0 - 1, x1 + 1, z0 + (slide ? 26 : ST1)] as Rect, y0: SY[0], y1: SY[1] }, { r: [x0 - 1, z1 - ST1, x1 + 1, z1 + 1] as Rect, y0: SY[0], y1: SY[1] }]),
+        : [{ r: [x0 - 1, z0 - 1, x1 + 1, z0 + (slide ? 26 : o.plate ? 41 : ST1)] as Rect, y0: SY[0], y1: SY[1] }, { r: [x0 - 1, z1 - ST1, x1 + 1, z1 + 1] as Rect, y0: SY[0], y1: SY[1] }]),
     ];
     const wood = (name: string, r: Rect, dir: "v" | "h") =>
       this.add(group, name, r, 0, LT, dir, { leaf: id, cuts: [...rebates, ...grooves].filter((q) => inter(q.r, r)) });
@@ -433,6 +482,7 @@ class Builder {
     // Hidden steel
     const st = (name: string, r: Rect, y: Span, dir: "v" | "h", x: Partial<Part>) => this.add("Staal", name, r, y[0], y[1], dir, { leaf: id, mat: "staal", ...x });
     const tube = { tube: true, rho: TUBE };
+    const [lift, base] = o.plate ? [26, 41] : [ST0, ST1];
     const [so, sb] = pivot ? [UH, UH] : slide ? [26, ST0] : [ST0, ST0];
     st("Koker 30 x 15 x 2 staand", [x0 + ST0, z0 + so, x0 + ST1, z1 - sb], SY, "v", tube);
     st("Koker 30 x 15 x 2 staand", [x1 - ST1, z0 + so, x1 - ST0, z1 - sb], SY, "v", tube);
@@ -442,7 +492,7 @@ class Builder {
     if (slide) st("U-profiel 30 x 20 x 3 (zetwerk)", [x0 + ST0, z0 + 6, x1 - ST0, z0 + 26], SY, "h", { cuts: [{ r: [x0, z0, x1, z0 + 23], y0: 15, y1: 39 }] });
     if (!pivot) {
       st("Koker 30 x 15 x 2 liggend", [x0 + ST1, z1 - ST1, x1 - ST1, z1 - ST0], SY, "h", tube);
-      if (!slide) st("Koker 30 x 15 x 2 liggend", [x0 + ST1, z0 + ST0, x1 - ST1, z0 + ST1], SY, "h", tube);
+      if (!slide) st("Koker 30 x 15 x 2 liggend", [x0 + ST1, z0 + lift, x1 - ST1, z0 + base], SY, "h", tube);
     }
     const strip = (r: Rect, dir: "v" | "h", y: Span = SY) => this.add(group, "Afdekstrip op staal", r, y[0], y[1], dir, { leaf: id, hidden: true });
     strip([x0, z0, x0 + ST0, z1], "v");
@@ -450,10 +500,24 @@ class Builder {
     if (!pivot) {
       strip([x0 + ST0, z1 - ST0, x1 - ST0, z1], "h");
       if (slide) { strip([x0 + ST0, z0, x1 - ST0, z0 + 6], "h", [12, 21]); strip([x0 + ST0, z0, x1 - ST0, z0 + 6], "h", [33, 42]); }
-      else strip([x0 + ST0, z0, x1 - ST0, z0 + ST0], "h");
+      else if (!o.plate) strip([x0 + ST0, z0, x1 - ST0, z0 + ST0], "h");
     }
 
-    if (nr === "12") return this.panes(id, group, [a, z0 + rb, c, z1 - rt], !!o.flip);
+    const f: Rect = [a, z0 + rb, c, z1 - rt];
+    const inner = pivotRail(this.i) ? TR : S, beside: Span | undefined = kind === "zij" ? [w0 + inner, w1 - inner] : undefined;
+    if (nr === "12") this.panes(id, group, f, !!o.flip, kind === "zij" ? [SIDE_PANES, SIDE_BARS] : kind === "boven" ? [TOP_PANES, TOP_BARS] : [PANES, BARS], beside);
+    else if (nr === "14" && !kind) this.strip(id, group, x0, x1, z0, z1, f, steel);
+    else this.fill(id, f, fields, gy, yb, kind, beside);
+    if (o.dy) for (const p of this.parts.slice(first)) {
+      p.y0 += o.dy; p.y1 += o.dy;
+      p.cuts = p.cuts.map((q) => ({ ...q, y0: q.y0 + o.dy!, y1: q.y1 + o.dy! }));
+      if (p.prof) p.prof = p.prof.map(([x, y]): Pt => [x, y + o.dy!]);
+    }
+    if (o.dy) for (const g of this.glass.slice(firstGlass)) g.y += o.dy;
+  }
+  /** Glass over the full width, with the rods or bars of the design. */
+  fill(id: string, [a, z0, c, z1]: Rect, fields: Array<[number, number, GlassId]>, gy: number, yb: number, kind?: LightKind, beside?: Span) {
+    const { nr } = this;
     for (const [u, v, glass] of fields) {
       this.glass.push({ r: grow([a, u, c, v], 9), glass, across: false, leaf: id, y: gy });
       this.beads(grow([a, u, c, v], SP), yb, id);
@@ -462,27 +526,27 @@ class Builder {
       const n = this.rods(c - a), r = 14;
       for (let k = 1; k < n; k++) {
         const x = a + ((c - a) / n) * k;
-        this.profile("Staven", "Ronde staaf Ø28", Array.from({ length: 48 }, (_, q): Pt => [x + r * Math.cos((q * Math.PI) / 24), 17 + r * Math.sin((q * Math.PI) / 24)]), z0 + rb, z1 - rt, { leaf: id, pen: 15 });
+        this.profile("Staven", "Ronde staaf Ø28", Array.from({ length: 48 }, (_, q): Pt => [x + r * Math.cos((q * Math.PI) / 24), 17 + r * Math.sin((q * Math.PI) / 24)]), z0, z1, { leaf: id, pen: 15 });
       }
     }
-    if (nr === "11") this.grid(id, [a, z0 + rb, c, z1 - rt]);
+    if (nr === "11") this.grid(id, [a, z0, c, z1], kind ? Math.max(1, Math.round((c - a) / 290)) : 3, kind === "boven" ? Math.max(1, Math.round((z1 - z0) / 600)) : 4, beside);
   }
   rods(w: number) { return Math.max(2, Math.round(w / 105)); }
 
   /** Lucas: three by four panes, bars of 22 mm on both sides of one sheet of glass. */
-  grid(leaf: string, f: Rect) {
-    const xs = [1, 2].map((k) => f[0] + ((f[2] - f[0]) * k) / 3), zs = [1, 2, 3].map((k) => f[1] + ((f[3] - f[1]) * k) / 4), b = 11;
+  grid(leaf: string, f: Rect, cols: number, rows: number, [u, v]: Span = [f[1], f[3]]) {
+    const at = (a: number, b: number, n: number) => Array.from({ length: n - 1 }, (_, k) => a + ((b - a) * (k + 1)) / n), xs = at(f[0], f[2], cols), zs = at(u, v, rows), b = 11;
     const both = (name: string, r: Rect, dir: "v" | "h") => { for (const [u, v] of [[3, 23], [33, 51]]) this.add("Roeden", name, r, u, v, dir, { leaf }); };
     for (const x of xs) both("Roede staand", [x - b, f[1], x + b, f[3]], "v");
     const cut = [f[0], ...xs.flatMap((x) => [x - b, x + b]), f[2]];
-    for (const z of zs) for (const k of [0, 2, 4]) both("Roede liggend", [cut[k], z - b, cut[k + 1], z + b], "h");
+    for (const z of zs) for (let k = 0; k < cut.length; k += 2) both("Roede liggend", [cut[k], z - b, cut[k + 1], z + b], "h");
   }
   /** Vlakken: nine panes, each with its own sheet of glass. */
-  panes(leaf: string, group: string, f: Rect, flip: boolean) {
-    const m = 16, X = (q: number) => Math.round(f[0] + (f[2] - f[0]) * q), Z = (q: number) => Math.round(f[1] + (f[3] - f[1]) * q);
+  panes(leaf: string, group: string, f: Rect, flip: boolean, [list, bars]: [typeof PANES, Bar[]], beside: Span = [f[1], f[3]]) {
+    const m = 16, X = (q: number) => Math.round(f[0] + (f[2] - f[0]) * q), Z = (q: number) => (q === 0 ? f[1] : q === 1 ? f[3] : Math.round(beside[0] + (beside[1] - beside[0]) * q));
     const lo = (g: (q: number) => number, q: number) => g(q) + (q === 0 ? 0 : m), hi = (g: (q: number) => number, q: number) => g(q) - (q === 1 ? 0 : m);
     const rebates: Cut[] = [];
-    for (const [l0, r0, o, b, own, across] of PANES) {
+    for (const [l0, r0, o, b, own, across] of list) {
       const [l, r] = flip ? [1 - r0, 1 - l0] : [l0, r0];
       const c: Rect = [lo(X, l), lo(Z, o), hi(X, r), hi(Z, b)];
       const out = (i: number, e: number): Rect => [c[0] - (l === 0 ? e : i), c[1] - (o === 0 ? e : i), c[2] + (r === 1 ? e : i), c[3] + (b === 1 ? e : i)];
@@ -491,15 +555,50 @@ class Builder {
       this.beads(out(10, SP), 33, leaf, 10);
       rebates.push({ r: out(10, SP), y0: 22, y1: LT + 1 });
     }
-    for (const [dir, p0, a0, b0] of BARS) {
+    for (const [dir, p0, a0, b0] of bars) {
       const p = flip && dir === "v" ? 1 - p0 : p0, [a, b] = flip && dir === "h" ? [1 - b0, 1 - a0] : [a0, b0];
       const r: Rect = dir === "v" ? [X(p) - m, lo(Z, a), X(p) + m, hi(Z, b)] : [lo(X, a), Z(p) - m, hi(X, b), Z(p) + m];
       this.add(group, dir === "v" ? "Tussenstijl met sponningen" : "Tussenregel met sponningen", r, 0, LT, dir, { leaf, pen: 15, cuts: rebates.filter((q) => inter(q.r, r)) });
     }
   }
 
+  /** Mik: a strip of 110 mm on the closing side with a ribbed panel, a recessed grip and glass above it. */
+  strip(leaf: string, group: string, x0: number, x1: number, z0: number, z1: number, [A, u, c, v]: Rect, steel: "koker" | "taats" | "schuif") {
+    const C = A + 110, m = C + S, w = 10, k = C + S / 2 - 7.5, first = this.parts.length, firstGlass = this.glass.length, divider = this.i.exec === "roomdivider";
+    const g0 = divider ? 1125 : this.i.gripCentre - 145, g1 = divider ? 1145 : this.i.gripCentre + 145, glass = this.i.glass, o = { leaf };
+    const tube: Rect = [k, z0 + (steel === "taats" ? UH : steel === "schuif" ? 26 : ST1), k + 15, z1 - (steel === "taats" ? UH : ST1)], core: Cut = { r: [k, u - 20, k + 15, v + 20], y0: SY[0], y1: SY[1] };
+    const rebates: Cut[] = [{ r: [C - 1, u - 1, C + w, v + 1], y0: 22, y1: LT + 1 }, { r: [m - w, u - 1, m + 1, v + 1], y0: 22, y1: LT + 1 }];
+    // Halves around the steel tube; the rails are notched for it too.
+    this.add(group, "Tussenstijl 42 mm, voorzijde", [C, u, m, v], 0, 27, "v", { ...o, cuts: [core, ...rebates] });
+    this.add(group, "Tussenstijl 42 mm, achterzijde", [C, u, m, v], 27, LT, "v", { ...o, cuts: [core, ...rebates] });
+    for (const p of this.parts) if (p.leaf === leaf && p.group === group && p.dir === "h" && p.name.startsWith("Regel")) p.cuts.push({ r: tube, y0: SY[0], y1: SY[1] });
+    this.add("Staal", "Koker 30 x 15 x 2 staand", tube, SY[0], SY[1], "v", { ...o, mat: "staal", tube: true, rho: TUBE });
+    const bead = (r: Rect, dir: "v" | "h") => this.add("Glaslatten", "Glaslat achterzijde", r, 33, LT, dir, o);
+    bead([A - SP, u - SP, A, v + SP], "v"); bead([C, u, C + w, v], "v"); bead([A, u - SP, C, u], "h"); bead([A, v, C, v + SP], "h");
+    bead([m - w, u, m, v], "v"); bead([c, u - SP, c + SP, v + SP], "v"); bead([m, u - SP, c, u], "h"); bead([m, v, c, v + SP], "h");
+    // Tongue of the panels in the rebate: 11 mm thick between y = 22 and 33.
+    const tongue = (p: number, q: number, low: boolean, front: number): Cut[] =>
+      ([[A - 9, p - 10, A, q + 1], [C, p - 10, C + 8, q + 1], ...(low ? [[A - 9, p - 10, C + 8, u]] : [])] as Rect[]).flatMap((r) => [{ r, y0: front, y1: 22 }, { r, y0: 33, y1: 60 }]);
+    const ribs = Array.from({ length: 9 }, (_, i) => A + 11 * (i + 1)).flatMap((x): Cut[] => [[-1, 12], [42, 60]].map(([y0, y1]) => ({ r: [x - 2, u - 10, x + 2, g0 + 1], y0, y1 })));
+    this.add("Strook", "Geribbeld paneel", [A - 9, u - 9, C + 8, g0], 6, 48, "v", { ...o, cuts: [...tongue(u, g0, true, -1), ...ribs] });
+    const rail = (z: number) => this.add("Strook", divider ? "Regel boven geribbeld paneel" : "Regel bij greepvlak", [A, z, C, z + 20], 0, LT, "h", { ...o, pen: 5 });
+    rail(g0);
+    if (!divider) {
+      rail(g1 - 20);
+      this.add("Strook", "Greepvlak, 16 mm verdiept", [A - 9, g0 + 20, C + 8, g1 - 20], 16, 38, "v", { ...o, cuts: tongue(g0 + 20, g1 - 20, false, 15) });
+    }
+    this.glass.push({ r: [A - 9, g1, C + 7, v + 9], glass, across: false, leaf, y: 24 }, { r: [m - 7, u - 9, c + 9, v + 9], glass, across: false, leaf, y: 24 });
+    if (!divider) return;
+    // Room divider panels have the strip on the right, as in the configurator.
+    const X = (r: Rect): Rect => [x0 + x1 - r[2], r[1], x0 + x1 - r[0], r[3]];
+    for (const p of this.parts.slice(first)) { p.r = X(p.r); p.cuts = p.cuts.map((q) => ({ ...q, r: X(q.r) })); }
+    for (const p of this.parts.slice(0, first)) if (p.leaf === leaf) p.cuts = p.cuts.map((q) => (q.r === tube ? { ...q, r: X(q.r) } : q));
+    for (const q of this.glass.slice(firstGlass)) q.r = X(q.r);
+  }
+
   /** Solid grip on both faces; `edge` is the closing edge of the leaf, `dir` points into the leaf. */
   grip(leaf: string, edge: number, dir: 1 | -1) {
+    if (this.nr === "14") return;
     const slim = techDesign(this.i.design).slim!, half = slim.grip[1] * 500, z0 = this.i.gripCentre - half, z1 = this.i.gripCentre + half;
     const X = (u: number) => edge + dir * u, span = (u: number, v: number): Span => (dir > 0 ? [X(u), X(v)] : [X(v), X(u)]);
     if (slim.flatGrip) {
@@ -517,19 +616,21 @@ class Builder {
   }
 }
 
-const cutsOf = (p: Part) => p.group === "Deurblad" || p.group === "Paneel" || p.group === "Vast paneel" || p.group === "Roeden";
+const cutsOf = (p: Part) => p.group === "Deurblad" || p.group === "Paneel" || p.group === "Zijlicht" || p.group === "Bovenlicht" || p.group === "Roeden";
 const spans = (v: number[]): Span[] => { const u = uniq(v); return u.slice(1).map((b, k): Span => [u[k], b]); };
 
 export function buildDoor(i: TechInput): Door {
   const design = techDesign(i.design), slim = design.slim!, nr = TECH[design.id], wood = WOOD[i.species] ?? WOOD.noten!;
-  const b = new Builder(i, nr, wood.rho), [LW, HB] = leafSize(i);
+  const b = new Builder(i, nr, wood.rho), [LW, HB] = leafSize(i), q = i.exec === "roomdivider" ? null : divide(i);
+  // Drawn with the closing edge left and the hinge or pivot right; mirrored at the end when it is the other way round.
+  const mirrored = i.exec !== "roomdivider" && i.side === "links", VL = (mirrored ? q?.right : q?.left) ?? 0, VR = (mirrored ? q?.left : q?.right) ?? 0, UP = q?.top ?? 0;
   const d: Door = {
     input: i, nr, title: "", sub: "", W: i.width, H: i.height, hasFrame: false, hasOpening: i.exec !== "roomdivider", wy: [0, i.wall], top: 0,
     parts: b.parts, glass: b.glass, leaves: b.leaves, hz: i.gripCentre, vx: 0, hd: [], vd: [], hTop: [], vRight: [], hDetail: [],
     details: [], notes: [], joints: [], action: null, facts: [], warnings: [], wood,
   };
   const execName = { draaideur: "draaideur", taatsdeur: "taatsdeur", schuifdeur: "schuifdeur", roomdivider: "roomdivider" }[i.exec];
-  d.title = `${design.name}, ${execName}${i.sidePanel ? " met vast paneel" : ""}`;
+  d.title = `${design.name}, ${execName}${[VL || VR ? "zijlicht" : "", UP ? "bovenlicht" : ""].filter(Boolean).join(" en ").replace(/^(?=.)/, " met ")}`;
   d.sub = nr === "13" ? `Latten van 30 mm met een smalle groef, massief ${wood.name}` : `${GLASS_WORD[nr]}, ${S} mm zichtbaar ${wood.name}`;
   const weldNotes = [
     "Stalen kokers in de hoeken gelast tot een gesloten raamwerk. Hout eromheen met elastische lijm.",
@@ -539,12 +640,17 @@ export function buildDoor(i: TechInput): Door {
   const own: string[] = [];
   if (nr === "11") own.push("Eén ruit over de volle hoogte. Roeden van 22 mm aan beide zijden op het glas, in lijn.");
   if (nr === "11" || i.species === "wenge") own.push("Wengé: herkomst en legaliteit laten aantonen door de leverancier (EUDR).");
+  if (nr === "14") {
+    own.push("Tussenstijl uit twee helften, elastisch verlijmd om de koker.", "Geribbeld paneel en greepvlak met een veer in de sponning, zonder lijm: het hout kan werken.");
+  }
   if (nr === "12") own.push("Tussenstijlen 32 mm, elk vak een eigen ruit. Glasmaten per vak in de stuklijst.");
   const fact = (k: string, v: string) => d.facts.push([k, v]);
+  const lightFacts = (sideH: number, topW: number, topH: number) => {
+    if (q?.left) fact(`Zijlicht links`, mm(q.left, sideH, LT));
+    if (q?.right) fact(`Zijlicht rechts`, mm(q.right, sideH, LT));
+    if (topH) fact("Bovenlicht", mm(topW, topH, LT));
+  };
   const mm = (...v: number[]) => `${v.map((n) => nl(n)).join(" x ")} mm`;
-
-  /** Canonical closing edge and hinge side: grip left, hinge right; with a fixed panel the other way round. */
-  let mirrored = false;
 
   if (i.exec === "roomdivider" && slim.screen) {
     screen(b, d);
@@ -569,7 +675,7 @@ export function buildDoor(i: TechInput): Door {
     fact("Paneel", `${n} x ${mm(LW, i.height, LT)}`);
     if (n > 1) fact("Tussenruimte", mm(step));
   } else if (i.exec === "draaideur") {
-    const J = slim.frame * 1000, W = i.width - 20, H = i.height - 10, D = i.wall, x = J + GAP, z1 = LZ0 + HB, y = LT + GAP, e = x + LW;
+    const J = slim.frame * 1000, W = i.width - 20, H = i.height - 10, D = i.wall, x = J + (VL && VL + GAP) + (VL ? 0 : GAP), z1 = LZ0 + HB, y = LT + GAP, e = x + LW, zt = z1 + GAP;
     d.W = W; d.H = H; d.hasFrame = true;
     if (nr === "10") {
       // Frame in two steps: 20 mm in front, 8 mm deep.
@@ -581,39 +687,42 @@ export function buildDoor(i: TechInput): Door {
       b.add("Kozijn", "Stijl", [W - J, 0, W, H - J], 0, D);
       b.add("Kozijn", "Bovendorpel", [0, H - J, W, H], 0, D, "h");
     }
-    b.add("Kozijn", "Aanslaglat", [J, 0, J + 12, H - J], y, D);
-    b.add("Kozijn", "Aanslaglat", [J + 12, H - J - 12, W - J, H - J], y, D, "h");
-    if (!i.sidePanel) b.add("Kozijn", "Aanslaglat", [W - J - 12, 0, W - J, H - J - 12], y, D);
-    b.leaf("1", x, e, LZ0, z1, { flip: i.side === "links" && !i.sidePanel });
-    const leaf = b.leaves[0];
-    if (i.sidePanel) {
-      const x2 = e + GAP;
-      b.leaf("V", x2, x2 + i.sidePanelWidth, 0, z1 + GAP, { group: "Vast paneel", fixed: true });
-      b.profile("Kozijn", "Aanslagprofiel op vast paneel", [[x2 - 12, 57], [x2, 57], [x2, LT], [x2 + 30, LT], [x2 + 30, 72], [x2 - 12, 72]], 0, H - J - 12, { leaf: "V" });
-      b.grip("1", e, -1);
-      [leaf.axis, leaf.free] = [x, e];
-      mirrored = i.side === "rechts";
-    } else {
-      b.grip("1", x, 1);
-      [leaf.axis, leaf.free] = [e, x];
-      mirrored = i.side === "links";
+    if (!VL) b.add("Kozijn", "Aanslaglat", [J, 0, J + 12, H - J], y, D);
+    b.add("Kozijn", "Aanslaglat", [VL ? J : J + 12, H - J - 12, W - J, H - J], y, D, "h");
+    if (!VR) b.add("Kozijn", "Aanslaglat", [W - J - 12, 0, W - J, H - J - 12], y, D);
+    b.leaf("1", x, e, LZ0, z1, { flip: mirrored });
+    [b.leaves[0].axis, b.leaves[0].free] = [e, x];
+    b.grip("1", x, 1);
+    // The door closes against a profile on the side lights and the top light.
+    const stop = (u: number, k: 1 | -1): Pt[] => [[u - 12 * k, 57], [u, 57], [u, LT], [u + 30 * k, LT], [u + 30 * k, 72], [u - 12 * k, 72]], end = UP ? zt - 12 : H - J - 12;
+    for (const [id, a, c] of [["ZL", J, J + VL], ["ZR", W - J - VR, W - J]] as const) {
+      if (c - a < 1) continue;
+      b.leaf(id, a, c, 0, zt, { group: "Zijlicht", kind: "zij", fixed: true, beside: [LZ0, z1] });
+      b.profile("Kozijn", "Aanslagprofiel op zijlicht", id === "ZL" ? stop(c, -1) : stop(a, 1), 0, end, { leaf: id });
+    }
+    if (UP) {
+      b.leaf("B", J, W - J, zt, H - J, { group: "Bovenlicht", kind: "boven", fixed: true, flip: mirrored });
+      const from = VL ? x - GAP : J + 12, to = VR ? e + GAP : W - J - 12;
+      b.add("Kozijn", "Aanslagprofiel op bovenlicht", [from, zt - 12, to, zt + 30], LT, 72, "h", { leaf: "B", prof: stop(zt, 1).map(([u, v]): Pt => [v, u]) });
     }
     d.vx = sectionX(b, nr, x, LW);
-    d.hd = [[], [[0, J], [x, e], ...(i.sidePanel ? [] : [[W - J, W] as Span])], [[0, W]]];
-    d.hDetail = [[0, J], [x, x + S], [e - S, e], [W - J, W]];
-    const deep = Math.min(D + 14, 124);
-    d.details = i.sidePanel
-      ? [
-          { t: "H", box: [d.vx - 80, -20, d.vx + 80, 74], name: "Staven voor het glas" },
-          { t: "H", box: [e - 83, -55, e + 87, 90], name: "Greep, deur en vast paneel" },
-        ]
-      : [
-          { t: "H", box: [-15, -55, 150, deep], name: nr === "10" ? "Kozijn met trede, stijl en greep" : "Kozijn, stijl met staal en greep" },
-          { t: "H", box: [W - 116, -20, W + 19, deep], name: "Scharnierzijde" },
-        ];
-    d.details.push({ t: "V", box: [-45, H - 116, 120, H + 14], name: "Bovenregel en kozijn" }, { t: "V", box: [-45, -15, 120, 110], name: "Onderregel" });
+    d.hd = [[], [[0, J], ...(VL ? [[J, J + VL] as Span] : []), [x, e], ...(VR ? [[W - J - VR, W - J] as Span] : []), [W - J, W]], [[0, W]]];
+    d.hDetail = [[0, J], [x, x + S], [e - S, e], [W - J, W], ...(VL ? [[J, J + S], [x - GAP - S, x - GAP]] as Span[] : []), ...(VR ? [[e + GAP, e + GAP + S], [W - J - S, W - J]] as Span[] : [])];
+    const deep = Math.min(D + 14, 124), frame = nr === "10" ? "Kozijn met trede" : "Kozijn";
+    d.details = [
+      VL ? { t: "H", box: [x - 87, -55, x + 83, 90], name: "Zijlicht, sluitstijl en greep" }
+        : { t: "H", box: [x - J - GAP - 15, -55, 150 + x - J - GAP, deep], name: `${frame}, sluitstijl en greep` },
+      VR ? { t: "H", box: [e - 60, -20, e + 65, 84], name: "Scharnierzijde en zijlicht" }
+        : { t: "H", box: [W - 116, -20, W + 19, deep], name: "Scharnierzijde" },
+      UP ? { t: "V", box: [-45, z1 - 65, 90, z1 + 70], name: "Bovenregel en bovenlicht" }
+        : { t: "V", box: [-45, H - 116, 120, H + 14], name: "Bovenregel en kozijn" },
+      { t: "V", box: [-45, -15, 120, 110], name: "Onderregel" },
+      ...(VL || VR ? [{ t: "H", box: VL ? [-15, -20, 120, deep] : [W - 120, -20, W + 15, deep], name: "Zijlicht en kozijn" } as Detail] : []),
+      ...(UP ? [{ t: "V", box: [-45, H - 116, 120, H + 14], name: "Bovenlicht en kozijn" } as Detail] : []),
+    ];
     d.notes = [
-      ...(i.sidePanel ? ["Geen tussenstijl: de deur sluit tegen het vaste paneel.", NOTE_RODS] : []), NOTE_GLASS,
+      ...(VL || VR ? ["Geen tussenstijl: de deur sluit tegen het zijlicht."] : []), ...(VR ? ["Scharnieren aan de stijl van het zijlicht: die stijl draagt de deur, laat hem meerekenen."] : []),
+      ...(nr === "05" ? [NOTE_RODS] : []), NOTE_GLASS,
       "Scharnieren en greep in het staal schroeven, met ingelaste moeren of draadbussen.", NOTE_CALC,
     ];
     d.joints = weldNotes;
@@ -621,39 +730,46 @@ export function buildDoor(i: TechInput): Door {
     fact("Wandopening", mm(i.width, i.height));
     fact("Kozijn buitenwerks", mm(W, H, D));
     fact("Deurblad", mm(LW, HB, LT));
-    if (i.sidePanel) fact("Vast paneel", mm(i.sidePanelWidth, z1 + GAP, LT));
-    else fact("Dagmaat tussen de aanslaglatten", mm(W - 2 * (J + 12), H - J - 12));
+    lightFacts(zt, W - 2 * J, UP);
+    if (!VL && !VR && !UP) fact("Dagmaat tussen de aanslaglatten", mm(W - 2 * (J + 12), H - J - 12));
     fact("Speling", `${GAP} mm rondom, ${LZ0} mm onder`);
   } else if (i.exec === "taatsdeur") {
-    const W = i.width, H = i.height, side = i.sidePanel, x = side ? 8 : 4, e = x + LW, z0 = TZ, z1 = TZ + HB;
-    const px = side ? x + PIVOT : e - PIVOT, k = side ? 1 : -1;
+    const W = i.width, H = i.height, x = VL + 4, e = x + LW, z0 = TZ, z1 = TZ + HB, zt = z1 + TTOP, px = e - PIVOT, k = -1;
     d.wy = [27 - i.wall / 2, 27 + i.wall / 2];
-    b.leaf("1", x, e, z0, z1, { steel: "taats", flip: i.side === "links" && !side });
-    if (side) b.leaf("V", e + 4, W, 0, H, { group: "Vast paneel", fixed: true });
-    b.grip("1", side ? e : x, side ? -1 : 1);
-    const leaf = b.leaves[0];
-    [leaf.axis, leaf.free] = side ? [px, e] : [px, x];
-    mirrored = i.side === (side ? "rechts" : "links");
+    b.leaf("1", x, e, z0, z1, { steel: "taats", flip: mirrored });
+    [b.leaves[0].axis, b.leaves[0].free] = [px, x];
+    b.grip("1", x, 1);
+    // Rails in line with the 65 mm rails of the leaf, which hangs 11 mm above the floor and 8 mm below the top.
+    for (const [id, a, c] of [["ZL", 0, VL], ["ZR", W - VR, W]] as const)
+      if (c - a >= 1) b.leaf(id, a, c, 0, zt, { group: "Zijlicht", kind: "zij", fixed: true, beside: [z0, z1], rb: TZ + TR, rt: TTOP + TR });
+    if (UP) {
+      b.leaf("B", 0, W, zt, H, { group: "Bovenlicht", kind: "boven", fixed: true, flip: mirrored, rb: TR, plate: true });
+      const rail = b.parts.find((p) => p.leaf === "B" && p.dir === "h" && p.group === "Bovenlicht")!;
+      rail.cuts.push({ r: [px - 35, zt - 1, px + 35, zt + 23], y0: 7, y1: 47 });
+    }
     const at = (u: number, v: number, a: number, c: number): Rect => [Math.min(px + k * u, px + k * v), a, Math.max(px + k * u, px + k * v), c];
     const fit = (name: string, r: Rect, y0: number, y1: number) => b.add("Beslag", name, r, y0, y1, "h", { mat: "beslag", hidden: true });
     fit("Onderspeun System Fx 70 mm", at(-35, 175, z0, z0 + 38), 11, 43);
     fit("Bovenspeun 70 mm", at(-35, 136.5, z1 - 44, z1), 11, 43);
     fit("Vloerplaat 80 x 40 x 9", at(-40, 40, 0, 9), 7, 47);
-    fit("Plafondplaat 70 x 40 x 23", at(-35, 35, H, H + 23), 7, 47);
+    fit("Plafondplaat 70 x 40 x 23", at(-35, 35, zt, zt + 23), 7, 47);
     d.vx = sectionX(b, nr, x, LW);
-    d.hd = [[], [[x, e], ...(side ? [[e + 4, W] as Span] : [])], [[0, W]]];
-    d.hDetail = [[x, x + S], [e - S, e], ...(side ? [[e + 4, e + 4 + S] as Span] : [])];
-    const deep = Math.min(d.wy[1] + 27, 114), sx = side ? x : e;
+    d.hd = [[], [...(VL ? [[0, VL] as Span] : []), [x, e], ...(VR ? [[W - VR, W] as Span] : [])], [[0, W]]];
+    d.hDetail = [[x, x + S], [e - S, e], ...(VL ? [[0, S], [VL - S, VL]] as Span[] : []), ...(VR ? [[W - VR, W - VR + S], [W - S, W]] as Span[] : [])];
+    const deep = Math.min(d.wy[1] + 27, 114);
     d.details = [
-      { t: "H", box: side ? [e - 55, -50, e + 65, 104] : [x - 20, -50, x + 110, 104], name: side ? "Greep en vast paneel" : "Sluitzijde met greep" },
-      { t: "H", box: side ? [sx - 20, -30, sx + 110, deep] : [sx - 110, -30, sx + 20, deep], name: "Taatszijde" },
-      { t: "V", box: [-30, z1 - 95, 85, H + 35], name: "Bovenspeun in de regel", at: px + k * 30 },
+      { t: "H", box: VL ? [x - 65, -50, x + 85, 104] : [x - 20, -50, x + 110, 104], name: VL ? "Zijlicht en sluitstijl" : "Sluitstijl en greep" },
+      { t: "H", box: VR ? [e - 60, -30, e + 70, 84] : [e - 110, -30, e + 20, deep], name: VR ? "Taatszijde en zijlicht" : "Taatszijde" },
+      { t: "V", box: [-30, z1 - 95, 85, zt + (UP ? 90 : 27)], name: UP ? "Bovenspeun en bovenlicht" : "Bovenspeun in de regel", at: px + k * 30 },
       { t: "V", box: [-30, -15, 85, z0 + 100], name: "Onderspeun in de regel", at: px + k * 30 },
+      ...(VL || VR ? [{ t: "H", box: VL ? [-20, -30, 110, deep] : [W - 110, -30, W + 20, deep], name: "Zijlicht en wand" } as Detail] : []),
+      ...(UP ? [{ t: "V", box: [-30, H - 95, 85, H + 25], name: "Bovenlicht en plafond" } as Detail] : []),
     ];
     d.notes = [
       "Getekend op FritsJurgens System Fx, 70 mm. Exacte freesmaten bij de leverancier opvragen.",
       "U-profiel om de taats: daardoor zijn boven- en onderregel 65 mm.",
       `Speling: ${TZ} mm onder, ${TTOP} mm boven, 8 mm aan de taatszijde.`, "Vloerverwarming bij de vloerplaat uitsluiten.",
+      ...(UP ? ["Taatsplaat in de onderregel van het bovenlicht: die regel is 65 mm en draagt de deur. Verankering in de wand laten narekenen."] : []),
       ...(nr === "05" ? [NOTE_RODS] : []), NOTE_GLASS, NOTE_CALC,
     ];
     d.joints = [
@@ -663,17 +779,20 @@ export function buildDoor(i: TechInput): Door {
     d.action = { title: "Draaien", lines: [`Taats ${PIVOT} mm uit de zijkant van het blad.`, "Draait twee kanten op. Vaste standen op 0 en 90 graden."] };
     fact("Wandopening, afgewerkt", mm(W, H));
     fact("Deurblad", mm(LW, HB, LT));
-    if (side) fact("Vast paneel", mm(i.sidePanelWidth, H, LT));
+    lightFacts(zt, W, UP);
     fact("Hart taats uit de zijkant", mm(PIVOT));
     fact("Vrije doorgang bij 90 graden, zonder greep", `ca. ${mm(LW - PIVOT - LT / 2 + 4)}`);
     fact("Speling", `${TZ} mm onder, ${TTOP} mm boven, 4 en 8 mm opzij`);
   } else {
-    const W = i.width, H = i.height, x = -10, e = x + LW, z1 = LZ0 + HB, travel = LW - (slim.flatGrip ? 130 : 95);
+    // The lights stand in the opening; the leaf overlaps them the way it overlaps the wall.
+    const W = i.width, H = i.height, x = VL - 10, e = x + LW, z1 = LZ0 + HB, xr = W - VR, zt = H - UP, travel = LW - (nr === "14" ? 95 : slim.flatGrip ? 130 : 95);
     d.wy = [64, 64 + i.wall]; d.top = z1 + 83;
-    b.leaf("1", x, e, LZ0, z1, { steel: "schuif", flip: i.side === "links" });
+    b.leaf("1", x, e, LZ0, z1, { steel: "schuif", flip: mirrored });
     b.grip("1", x, 1);
+    for (const [id, a, c] of [["ZL", 0, VL], ["ZR", xr, W]] as const)
+      if (c - a >= 1) b.leaf(id, a, c, 0, zt, { group: "Zijlicht", kind: "zij", fixed: true, beside: [LZ0, z1], dy: 68 });
+    if (UP) b.leaf("B", 0, W, zt, H, { group: "Bovenlicht", kind: "boven", fixed: true, flip: mirrored, dy: 68 });
     b.leaves[0].slide = travel;
-    mirrored = i.side === "links";
     const a = x - 24, c = e + travel + 24, ka = a + 20, kc = c - 20;
     b.add("Koof", "Voorstuk", [a, z1 - 10, c, z1 + 83], -24, -4, "h");
     b.add("Koof", "Bovenstuk", [a, z1 + 63, c, z1 + 83], -4, 64, "h");
@@ -683,22 +802,23 @@ export function buildDoor(i: TechInput): Door {
     fit("Hoeklijn 60 x 60 x 6, liggend been", [ka, z1 + 55, kc, z1 + 61], 4, 64, true);
     fit("Hoeklijn 60 x 60 x 6, staand been", [ka, z1 + 1, kc, z1 + 55], 58, 64, true);
     for (const u of [x + 90, e - 90]) fit("Ophangbout M10", [u - 5, z1 - 22, u + 5, z1 + 15], 22, 32, false, "v");
-    fit("Vloergeleider", [W - 50, 0, W, 4], 14, 40);
-    fit("Vloergeleider, vin", [W - 50, 4, W, 24], 22, 32);
+    fit("Vloergeleider", [xr - 50, 0, xr, 4], 14, 40);
+    fit("Vloergeleider, vin", [xr - 50, 4, xr, 24], 22, 32);
     d.vx = sectionX(b, nr, x, LW);
-    d.hd = [[], [[x, e]], [[0, W]]];
+    d.hd = [[], [[x, e]], [...(VL ? [[0, VL] as Span] : []), [VL, xr], ...(VR ? [[xr, W] as Span] : [])], ...(VL || VR ? [[[0, W]] as Span[]] : [])];
     d.hDetail = [[x, x + S], [e - S, e]];
     const deep = 64 + Math.min(i.wall, 100) + 10;
     d.details = [
-      { t: "H", box: [-50, -50, 80, deep], name: "Greepzijde en wandopening" },
-      { t: "H", box: [W - 50, -20, W + 75, deep], name: "Overlap op de wand" },
-      { t: "V", box: [-40, z1 - 73, Math.min(175, d.wy[1] + 11), z1 + 97], name: "Rail, hoeklijn en koof", at: x + 90 },
-      { t: "V", box: [-40, -15, 85, 110], name: "Onderregel met vloergeleider", at: W - 25 },
+      { t: "H", box: [VL - 50, -50, VL + 80, deep], name: VL ? "Greepzijde en zijlicht" : "Greepzijde en wandopening" },
+      { t: "H", box: [xr - 50, -20, xr + 75, deep], name: VR ? "Overlap op het zijlicht" : "Overlap op de wand" },
+      { t: "V", box: [-40, z1 - 73, Math.min(175, d.wy[1] + 11), z1 + 97], name: UP ? "Rail, koof en bovenlicht" : "Rail, hoeklijn en koof", at: x + 90 },
+      { t: "V", box: [-40, -15, VL || VR ? 135 : 85, 110], name: "Onderregel met vloergeleider", at: xr - 25 },
     ];
     d.notes = [
       "Getekend op rail 34 x 40 mm (Hawa Junior 100 of gelijkwaardig, tot 100 kg), met demping.",
       "Hoogte tussen rail en blad (15 mm) en ophanging bij de leverancier controleren.",
-      "Hoeklijn in een dragende wand verankeren. Lichte wand eerst verstevigen.", "Railstop zo stellen dat de greep niet tegen de wand komt.",
+      UP ? "De rail hangt voor het bovenlicht en kan daar niet aan vast: laat een draagbalk of ophanging aan het plafond ontwerpen."
+        : "Hoeklijn in een dragende wand verankeren. Lichte wand eerst verstevigen.", "Railstop zo stellen dat de greep niet tegen de wand komt.",
       ...(nr === "05" ? [NOTE_RODS] : []), NOTE_GLASS, NOTE_CALC,
     ];
     d.joints = [
@@ -708,11 +828,21 @@ export function buildDoor(i: TechInput): Door {
     d.action = { title: "Schuiven", lines: [`Stippellijn: open stand. Schuift naar ${i.side}.`] };
     fact("Wandopening, afgewerkt", mm(W, H));
     fact("Deurblad", mm(LW, HB, LT));
+    lightFacts(zt, W, UP);
     fact("Slag", mm(travel));
     fact("Vrije doorgang", `ca. ${mm(travel - 10)}`);
     fact("Koof, lengte x hoogte x diepte", mm(c - a, 93, 88));
-    fact("Vrije wand nodig naast de opening", mm(c - W));
-    fact("Vrije wand nodig boven de opening", mm(d.top - H));
+    if (c > W) fact("Vrije wand nodig naast de opening", mm(c - W));
+    if (d.top > H) fact("Vrije wand nodig boven de opening", mm(d.top - H));
+    if (UP) d.warnings.push("De rail komt voor het bovenlicht te hangen, waar geen wand is. Laat de ophanging ontwerpen door een constructeur.");
+  }
+
+  if (nr === "05" && i.exec === "draaideur") d.details.splice(2, 0, { t: "H", box: [d.vx - 60, -20, d.vx + 60, 74], name: "Staaf voor het glas" });
+  if (nr === "14") {
+    const m = b.parts.find((p) => p.name.startsWith("Tussenstijl 42 mm"))!.r;
+    d.details.splice(1, 0, { t: "H", box: [m[0] - 25, -20, m[2] + 30, 74], name: "Tussenstijl" });
+    d.hDetail.push([m[0], m[2]]);
+    d.vx = i.exec === "roomdivider" ? (b.leaves[0].r[0] + S + m[0]) / 2 : (m[2] + b.leaves[0].r[2] - S) / 2;
   }
 
   // Keep the horizontal section clear of horizontal bars.
@@ -726,17 +856,19 @@ export function buildDoor(i: TechInput): Door {
   const upright = (x: number) => b.parts.filter((p) => p.dir === "h" && !p.hidden && cutsOf(p) && p.r[0] < x && x < p.r[2]).flatMap((p) => [p.r[1], p.r[3]]);
   const [lx0, lz0, lx1, lz1] = b.leaves[0].r;
   if (nr !== "13") {
-    d.hd[0] = spans(along(d.hz));
-    d.vd = [spans(upright(d.vx)), [[lz0, lz1]], [[0, d.H]]];
+    // A sliding leaf hangs in front of the side lights, so it gets its own row.
+    d.hd[0] = spans(along(d.hz, (p) => i.exec !== "schuifdeur" || p.leaf === "1"));
+    const chain = nr === "14" ? stripChain(b, i.exec === "roomdivider") : [];
+    d.vd = [chain.length ? spans([...chain, ...upright(d.vx).filter((z) => z > lz1)]) : spans(upright(d.vx)), [[lz0, lz1], ...b.leaves.filter((l) => l.id === "B").map((l): Span => [l.r[1], l.r[3]])], [[0, d.H]]];
     if (i.exec === "roomdivider") d.vd = d.vd.slice(0, 1).concat([[[0, d.H]]]);
-    if (i.exec === "schuifdeur") d.vd[2] = [[0, d.top]];
+    if (i.exec === "schuifdeur" && d.top > d.H) d.vd[2] = [[0, d.top]];
     if (!d.hDetail.length) d.hDetail = [[0, S]];
   }
   if (nr === "12") {
     const first = (p: Part) => p.leaf === b.leaves[0].id, iz = lz1 - lz0;
     d.hTop = spans(along(lz0 + iz * 0.94, first));
     d.hd.splice(1, 0, spans(along(lz0 + iz * 0.2, first)));
-    if (b.leaves.length === 1) d.vRight = spans(upright(lx0 + (lx1 - lx0) * (b.i.side === "links" && i.exec !== "roomdivider" ? 0.12 : 0.88)));
+    if (b.leaves.length === 1) d.vRight = spans(upright(lx0 + (lx1 - lx0) * (mirrored ? 0.12 : 0.88)));
   }
   if (i.exec === "roomdivider") d.hd = d.hd.filter((c) => c.length);
 
@@ -744,17 +876,15 @@ export function buildDoor(i: TechInput): Door {
   if (nr === "05") {
     const w = LW - 2 * S, n = b.rods(w);
     fact("Staven", `${n - 1} per blad, hart op hart ${mm(w / n)}`);
-    if (i.sidePanel) { const v = i.sidePanelWidth - 2 * S, m = b.rods(v); fact("Staven in het vaste paneel", `${m - 1}, hart op hart ${mm(v / m)}`); }
   }
   d.notes = [...own, ...d.notes];
   if (mirrored) mirror(d);
-  if (nr === "12" && mirrored) d.vRight = [];
 
   // Weights and warnings
   let heaviest = 0;
   const seen = new Set<string>();
   for (const l of b.leaves) {
-    const kg = leafWeight(d, l.id), name = l.id === "V" ? "Gewicht vast paneel" : l.fixed ? (slim.screen ? "Gewicht" : "Gewicht per paneel") : "Gewicht deurblad";
+    const kg = leafWeight(d, l.id), name = l.id === "B" ? "Gewicht bovenlicht" : l.id[0] === "Z" ? `Gewicht zijlicht${VL && VR ? ", per stuk" : ""}` : l.fixed ? (slim.screen ? "Gewicht" : "Gewicht per paneel") : "Gewicht deurblad";
     if (!l.fixed) heaviest = Math.max(heaviest, kg);
     if (!seen.has(name)) fact(name, `ca. ${Math.round(kg)} kg`);
     seen.add(name);
@@ -777,6 +907,13 @@ function sectionX(b: Builder, nr: string, x: number, w: number): number {
   if (nr !== "05") return x + w / 2;
   const n = b.rods(iw);
   return x + S + (iw / n) * Math.floor(n / 2);
+}
+
+/** Heights along the strip of Mik: ribbed panel, grip, glass. */
+function stripChain(b: Builder, divider: boolean): number[] {
+  const id = b.leaves[0].id, rails = b.parts.filter((p) => p.leaf === id && p.dir === "h" && !p.hidden && p.name.startsWith("Regel met")).flatMap((p) => [p.r[1], p.r[3]]);
+  const grip = b.parts.filter((p) => p.leaf === id && p.group === "Strook" && p.dir === "h").flatMap((p) => [p.r[1], p.r[3]]);
+  return [...rails, ...(divider ? grip : [Math.min(...grip), Math.max(...grip)])];
 }
 
 /** Latten: slats of 30 mm with a groove, about 31 mm apart, one screen without glass. */
@@ -819,7 +956,7 @@ function mirror(d: Door) {
   for (const p of d.parts) {
     p.r = R(p.r);
     p.cuts = p.cuts.map((c) => ({ ...c, r: R(c.r) }));
-    if (p.prof) p.prof = p.prof.map(([x, y]): Pt => [X(x), y]);
+    if (p.prof && p.dir === "v") p.prof = p.prof.map(([x, y]): Pt => [X(x), y]);
   }
   for (const g of d.glass) g.r = R(g.r);
   for (const l of d.leaves) {
@@ -841,7 +978,7 @@ function mirror(d: Door) {
 // ---------- lists ----------
 
 export type PartRow = { group: string; name: string; n: number; l: number; b: number; t: number };
-const ORDER = ["Deurblad", "Paneel", "Vast paneel", "Staal", "Staven", "Roeden", "Beslag in hout", "Kozijn", "Glaslatten", "Koof", "Beslag"];
+const ORDER = ["Deurblad", "Paneel", "Strook", "Zijlicht", "Bovenlicht", "Staal", "Staven", "Roeden", "Beslag in hout", "Kozijn", "Glaslatten", "Koof", "Beslag"];
 export function partList(d: Door): PartRow[] {
   const rows = new Map<string, PartRow>();
   for (const p of d.parts) {

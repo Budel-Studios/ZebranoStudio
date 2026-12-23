@@ -1,11 +1,11 @@
 import {
-  glassList, leafWeight, LT, nl, partList, rectPts, sectionH, sectionV, woodVolume, type Door, type Pane, type Part, type Pt, type Rect, type Span,
+  type Detail, glassList, leafWeight, LT, nl, partList, rectPts, sectionH, sectionV, woodVolume, type Door, type Pane, type Part, type Pt, type Rect, type Span,
 } from "@/lib/tekening/model";
 
 /**
- * Turns a door into drawings: three A3 sheets (front view and vertical
- * section, horizontal section with details, parts list) and a 1:1 set for
- * CAD. The result is a list of plain shapes, so the screen (SVG), the PDF and
+ * Turns a door into drawings: A3 sheets (front view and vertical section,
+ * horizontal section with details, a second sheet of details when they do not
+ * fit, parts list) and a 1:1 set for CAD. The result is a list of plain shapes, so the screen (SVG), the PDF and
  * the DXF all show exactly the same drawing. Paper: mm, origin bottom-left.
  */
 
@@ -45,7 +45,7 @@ class View {
   text(at: Pt, s: string, h = 2.5, al: "l" | "c" | "r" = "l", bold = false, rot = 0) {
     this.out.push({ k: "text", at: this.p(at), s, h: (h * this.k) / this.sc, al, bold, rot });
   }
-  dim([a, b]: Span, at: number, vert = false, from?: number | ((q: number) => number)) {
+  dim([a, b]: Span, at: number, vert = false, from?: number | ((q: number) => number), under = false) {
     const { k } = this, X = (u: number, v: number): Pt => (vert ? [v, u] : [u, v]), s = nl(Math.abs(b - a));
     this.line(X(a, at), X(b, at), "maat");
     for (const q of [a, b]) {
@@ -53,9 +53,21 @@ class View {
       this.line([m[0] - 0.8 * k, m[1] - 0.8 * k], [m[0] + 0.8 * k, m[1] + 0.8 * k], "zicht");
       if (ext !== undefined) this.line(X(q, ext + (at > ext ? 1.5 : -1.5) * k), X(q, at + (at > ext ? 1.2 : -1.2) * k), "maat");
     }
-    // A number that does not fit between the ticks moves one line up.
-    const tight = Math.abs(b - a) / k < s.length * 1.6 + 1, off = (tight ? 3.4 : 0.8) * k, m = X((a + b) / 2, at + (vert ? -off : off));
+    // A number that does not fit between the ticks moves one line up, or to the other side of the line.
+    const off = (under ? -2.8 : this.tight([a, b]) ? 3.4 : 0.8) * k, m = X((a + b) / 2, at + (vert ? -off : off));
     this.text(m, s, 2, "c", false, vert ? 90 : 0);
+  }
+  private room = (s: Span) => nl(Math.abs(s[1] - s[0])).length * 1.6 + 1;
+  private tight = (s: Span) => Math.abs(s[1] - s[0]) / this.k < this.room(s);
+  /** A row of dimensions. Clearances between door and side light are in the list of sizes; here they would cover the numbers next to them. */
+  chain(list: Span[], at: number, vert = false, from?: number | ((q: number) => number)) {
+    let last: Span | null = null;
+    for (const s of list) {
+      const small = this.tight(s), hit: boolean = small && !!last && (s[0] + s[1] - last[0] - last[1]) / 2 / this.k < (this.room(s) + this.room(last)) / 2;
+      if (list.length > 1 && s[1] - s[0] < 10 && small) continue;
+      this.dim(s, at, vert, from, hit);
+      if (small) last = hit ? null : s;
+    }
   }
 }
 
@@ -81,10 +93,15 @@ const roundRect = (r: Rect, q: number): Pt[] =>
 
 function front(v: View, d: Door) {
   const items = [
-    ...d.parts.filter((p) => p.y0 < 60 && !p.hidden && p.group !== "Glaslatten").map((p) => ({ y: p.y0, p, g: null as Pane | null })),
+    ...d.parts.filter((p) => (p.y0 < 60 || p.group === "Zijlicht" || p.group === "Bovenlicht" || (p.leaf && p.group !== "Kozijn" && p.y0 < 128)) && !p.hidden && p.group !== "Glaslatten").map((p) => ({ y: p.y0, p, g: null as Pane | null })),
     ...d.glass.map((g) => ({ y: g.y, p: null as Part | null, g })),
   ].sort((a, b) => b.y - a.y);
   for (const { p, g } of items) {
+    if (p?.name === "Geribbeld paneel") {
+      v.rect(p.r, "zicht", LIGHT);
+      for (const c of p.cuts) if (c.r[2] - c.r[0] < 5 && c.y0 < 0) v.line([(c.r[0] + c.r[2]) / 2, p.r[1]], [(c.r[0] + c.r[2]) / 2, p.r[3]], "dun");
+      continue;
+    }
     if (p) { v.poly([p.round ? roundRect(p.r, p.round) : rectPts(p.r)], "zicht", ["Roeden", "Staven", "Beslag in hout"].includes(p.group) ? WOOD : LIGHT); continue; }
     if (!g) continue;
     const [a, b, c, e] = g.r, s = g.glass === "blokjes" ? 45 : 24;
@@ -151,15 +168,15 @@ function rows(v: View, chains: Span[][], base: number, first: number, step: numb
   const row = chains[0] ?? [];
   chains.forEach((c, i) => {
     const at = base - (first + i * step) * v.k;
-    c.forEach((s) => v.dim(s, at, false, (q) => (i > 0 && row.some(([a, b]) => q > a + 0.5 && q < b - 0.5) ? at + 4 * v.k : base)));
+    v.chain(c, at, false, (q) => (i > 0 && row.some(([a, b]) => q > a + 0.5 && q < b - 0.5) ? at + 4 * v.k : base));
   });
 }
 function frontDims(v: View, d: Door) {
   const [left, right] = extent(d), { k } = v, edge = Math.min(0, left), high = Math.max(d.H, d.top);
   rows(v, d.hd, 0, 6, 6.5);
-  d.vd.forEach((c, i) => c.forEach((s) => v.dim(s, edge - (6 + i * 6.5) * k, true, edge)));
+  d.vd.forEach((c, i) => v.chain(c, edge - (6 + i * 6.5) * k, true, edge));
   d.hTop.forEach((s) => v.dim(s, high + 6 * k, false, high));
-  d.vRight.forEach((s) => v.dim(s, right + 7 * k, true, right));
+  v.chain(d.vRight, right + 7 * k, true, right);
 }
 
 export type SheetInfo = { project: string; date: string };
@@ -178,7 +195,8 @@ function wrap(s: string, w: number, h: number): string[] {
   return out;
 }
 
-function sheetFrame(d: Door, n: number, title: string, scale: string, info: SheetInfo): View {
+type Page = { n: number; of: number; info: SheetInfo };
+function sheetFrame(d: Door, { n, of, info }: Page, title: string, scale: string): View {
   const v = new View([], 0, 0, 1);
   v.rect([10, 10, 410, 287], "snij");
   v.rect([250, 10, 410, 40], "snij", "#ffffff");
@@ -190,7 +208,7 @@ function sheetFrame(d: Door, n: number, title: string, scale: string, info: Shee
   v.text([253, 12.8], "Maten in mm. Concept, niet voor productie", 1.7);
   v.text([333, 17], "Schaal", 1.6); v.text([333, 12.8], scale, 1.8, "l", true);
   v.text([373, 17], "Datum", 1.6); v.text([373, 12.8], info.date, 2, "l", true);
-  v.text([373, 30], "Blad", 1.6); v.text([373, 25], `${n} / 3`, 2.6, "l", true);
+  v.text([373, 30], "Blad", 1.6); v.text([373, 25], `${n} / ${of}`, 2.6, "l", true);
   return v;
 }
 type Block = [string, string[]];
@@ -207,13 +225,13 @@ function blocks(v: View, list: Block[], x: number, y: number, w: number, bullets
   }
 }
 
-function sheet1(d: Door, info: SheetInfo): Sheet {
+function sheet1(d: Door, on: Page): Sheet {
   const [x0, x1] = extent(d), high = Math.max(d.H, d.top), vd = d.vd.length;
   const left = 17 + 6.5 * vd, right = d.vRight.length ? 22 : 16, vWidth = d.hasOpening ? d.wy[1] - Math.min(0, d.wy[0]) : 240;
   // Room for the front view next to the section and at least 72 mm of text.
   const need = Math.max((x1 - x0 + vWidth) / (396 - left - right - 50 - 72), high / 182);
   const sc = pickScale(need, [10, 15, 20, 25, 30, 40, 50]), title = "Aanzicht en verticale doorsnede";
-  const page = sheetFrame(d, 1, title, `1:${sc} (A3)`, info), ox = 13 + left - x0 / sc, oy = 76;
+  const page = sheetFrame(d, on, title, `1:${sc} (A3)`), ox = 13 + left - x0 / sc, oy = 76;
   const v = new View(page.out, ox, oy, sc), k = sc;
   front(v, d); frontDims(v, d);
   v.text([d.W / 2, high + (d.hTop.length ? 20 : 13) * k], "Aanzicht voorzijde", 2.6, "c", true);
@@ -238,16 +256,22 @@ function sheet1(d: Door, info: SheetInfo): Sheet {
   return { title, prims: page.out };
 }
 
-function sheet2(d: Door, info: SheetInfo): Sheet {
-  const title = "Doorsnede H-H en details", [x0, x1] = extentH(d), sc = pickScale((x1 - x0) / 384, [5, 8, 10, 15, 20, 25, 30]);
-  const page = sheetFrame(d, 2, title, `1:${sc} en 1:2 (A3)`, info), v = new View(page.out, 18 - x0 / sc, 262, sc);
-  page.text([16, 280], `Doorsnede H-H op ${nl(d.hz)} mm, 1:${sc} (voorzijde boven)`, 2.4, "l", true);
-  horizontal(v, d);
-  const low = -(d.hasOpening ? Math.max(d.wy[1], LT + 40) : LT);
-  rows(v, d.hd, low, 6, 6);
-  let x = 18;
-  const y = 52, total = d.details.reduce((t, e) => t + (e.box[2] - e.box[0]) / 2, 0), gap = Math.min(20, (386 - total) / d.details.length);
+/** Details at 1:2 that fit next to each other on a sheet; the numbering runs on over the rows. */
+type Row = Array<{ e: Detail; n: number }>;
+const detailWidth = (e: Detail) => (e.box[2] - e.box[0]) / 2;
+function detailRows(d: Door): Row[] {
+  const out: Row[] = [[]];
   d.details.forEach((e, i) => {
+    const row = out[out.length - 1], used = row.reduce((t, q) => t + detailWidth(q.e) + 13, 0);
+    if (row.length && used + detailWidth(e) > 382) out.push([{ e, n: i + 1 }]);
+    else row.push({ e, n: i + 1 });
+  });
+  return out;
+}
+function drawDetails(page: View, d: Door, row: Row, y: number) {
+  const total = row.reduce((t, { e }) => t + detailWidth(e), 0), gap = Math.min(20, (386 - total) / row.length);
+  let x = 18;
+  for (const { e, n } of row) {
     const [a, b, c, f] = e.box, clip: Rect = e.t === "H" ? [a, -f, c, -b] : e.box, items: Prim[] = [];
     const w = new View(items, x - clip[0] / 2, y - clip[1] / 2, 2), h = (clip[3] - clip[1]) / 2;
     if (e.t === "H") horizontal(w, d);
@@ -256,7 +280,7 @@ function sheet2(d: Door, info: SheetInfo): Sheet {
     page.out.push({ k: "clip", r: [p[0], p[1], q[0], q[1]], items });
     w.out = page.out;
     w.rect(clip, "dun");
-    page.text([x, y + h + 6.6], `${i + 1}  ${e.name}`, 1.9, "l", true);
+    page.text([x, y + h + 6.6], `${n}  ${e.name}`, 1.9, "l", true);
     page.text([x, y + h + 2.4], `${e.t === "H" ? "Horizontaal" : "Verticaal"}, 1:2`, 1.6);
     const [lo, hi] = e.t === "H" ? [a, c] : [b, f];
     for (const s of (e.t === "H" ? d.hDetail : d.vd[0]).filter((s) => s[0] >= lo && s[1] <= hi)) {
@@ -265,13 +289,27 @@ function sheet2(d: Door, info: SheetInfo): Sheet {
     }
     if (e.t === "H") w.dim([-LT, 0], clip[2] + 8, true, clip[2]);
     x += (clip[2] - clip[0]) / 2 + gap;
-  });
+  }
+}
+function sheet2(d: Door, on: Page, row: Row): Sheet {
+  const title = "Doorsnede H-H en details", [x0, x1] = extentH(d), sc = pickScale((x1 - x0) / 384, [5, 8, 10, 15, 20, 25, 30]);
+  const page = sheetFrame(d, on, title, `1:${sc} en 1:2 (A3)`), v = new View(page.out, 18 - x0 / sc, 262, sc);
+  page.text([16, 280], `Doorsnede H-H op ${nl(d.hz)} mm, 1:${sc} (voorzijde boven)`, 2.4, "l", true);
+  horizontal(v, d);
+  const low = -(d.hasOpening ? Math.max(d.wy[1], LT + 40) : LT);
+  rows(v, d.hd, low, 6, 6);
+  drawDetails(page, d, row, 52);
+  return { title, prims: page.out };
+}
+function sheetDetails(d: Door, on: Page, rows: Row[]): Sheet {
+  const title = "Details, vervolg", page = sheetFrame(d, on, title, "1:2 (A3)");
+  rows.forEach((r, i) => drawDetails(page, d, r, 185 - i * 118));
   return { title, prims: page.out };
 }
 const extentH = (d: Door): Span => (d.hasOpening ? [-slack(d) - 160, d.W + slack(d) + 160] : [0, d.W]);
 
-function sheet3(d: Door, info: SheetInfo): Sheet {
-  const title = "Stuklijst en materiaal", v = sheetFrame(d, 3, title, "-", info), rows = [...partList(d), ...glassList(d)];
+function sheetParts(d: Door, on: Page): Sheet {
+  const title = "Stuklijst en materiaal", v = sheetFrame(d, on, title, "-"), rows = [...partList(d), ...glassList(d)];
   v.text([16, 280], "Stuklijst (netto maten, pennen inbegrepen)", 2.8, "l", true);
   const cols = [16, 46, 120, 144, 162, 180], groups = new Set(rows.map((r) => r.group)).size, step = Math.min(5.4, 252 / (rows.length + groups * 0.4 + 2));
   const h = Math.min(1.8, step * 0.46);
@@ -298,7 +336,10 @@ function sheet3(d: Door, info: SheetInfo): Sheet {
   return { title, prims: v.out };
 }
 
-export const buildSheets = (d: Door, info: SheetInfo): Sheet[] => [sheet1(d, info), sheet2(d, info), sheet3(d, info)];
+export function buildSheets(d: Door, info: SheetInfo): Sheet[] {
+  const [first, ...rest] = detailRows(d), of = rest.length ? 4 : 3, on = (n: number): Page => ({ n, of, info });
+  return [sheet1(d, on(1)), sheet2(d, on(2), first), ...(rest.length ? [sheetDetails(d, on(3), rest)] : []), sheetParts(d, on(of))];
+}
 
 /** Full-size (1:1) front view and sections, for the DXF. */
 export function buildModelSpace(d: Door): Prim[] {
