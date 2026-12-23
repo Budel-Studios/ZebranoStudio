@@ -1,6 +1,6 @@
 /**
  * Glascollectie — the five glass designs from Robbert's Lovable design
- * (november 2026), with their own page each (/collecties/glas/[ontwerp]).
+ * (november 2026) and two solid-walnut designs of our own (23-12-2026), with their own page each (/collecties/glas/[ontwerp]).
  * Names, descriptions, glass types and profile colours come from that design;
  * confirm before launch that this is the actual range (docs/releasechecklist.md).
  * Images: AI-generated in Lovable, see docs/beelden.md.
@@ -10,9 +10,10 @@
 import type { UitvoeringSlug } from "@/data/uitvoeringen";
 
 
-export type Finish = "zwart" | "brons" | "antraciet" | "champagne";
+export type Finish = "walnoot" | "zwart" | "brons" | "antraciet" | "champagne";
 
 export const FINISHES: Record<Finish, { label: string; swatch: string }> = {
+  walnoot: { label: "Massief walnoot", swatch: "bg-finish-walnut" },
   zwart: { label: "Mat zwart", swatch: "bg-finish-black" },
   brons: { label: "Warm brons", swatch: "bg-finish-bronze" },
   antraciet: { label: "Antraciet", swatch: "bg-finish-anthracite" },
@@ -33,6 +34,8 @@ export type GlassDoor = {
   layout: string;
   finish: Finish;
   finishes: Finish[];
+  /** Id in data/configurator.ts when it differs from the slug. */
+  configurator?: string;
 };
 
 export const GLASS_DOORS: GlassDoor[] = [
@@ -105,6 +108,37 @@ export const GLASS_DOORS: GlassDoor[] = [
     layout: "Horizontaal · 4 vakken",
     finish: "champagne",
     finishes: ["champagne", "brons", "zwart"],
+  },
+  {
+    // Own renders (Blender, 23-12-2026). Name is a working name, to be chosen by Robbert.
+    slug: "lange-greep",
+    name: "Lange greep",
+    tagline: "Ribbelglas, één dunne regel en een greep tot onderaan.",
+    description:
+      "Een houten greep loopt van heuphoogte door tot onderaan de deur en geeft het ontwerp zijn ritme. Eén dunne regel deelt het ribbelglas, en een smal zijlicht in dezelfde stijl vult de opening. Met stijlen van massief walnoot.",
+    image: { src: "/images/glas-lange-greep.jpg", alt: "Taatsdeur Lange greep in massief walnoot met ribbelglas, een lange houten greep en een zijlicht" },
+    type: "Taatsdeur",
+    uitvoering: "taatsdeur",
+    glass: "Ribbelglas",
+    layout: "Dunne regel · zijlicht",
+    finish: "walnoot",
+    finishes: ["walnoot"],
+    configurator: "massief-15",
+  },
+  {
+    slug: "smalle-strook",
+    name: "Smalle strook",
+    tagline: "Vier vakken ribbelglas rond een verdiept greepvlak.",
+    description:
+      "Een smalle strook glas loopt over de volle hoogte van de deur. Ernaast delen twee regels het ribbelglas op, met daartussen een greepvlak dat in het massieve walnoot is verdiept.",
+    image: { src: "/images/glas-smalle-strook.jpg", alt: "Taatsdeur Smalle strook in massief walnoot met ribbelglas in vier vakken en een verdiept greepvlak" },
+    type: "Taatsdeur",
+    uitvoering: "taatsdeur",
+    glass: "Ribbelglas",
+    layout: "Smalle strook · 4 vakken",
+    finish: "walnoot",
+    finishes: ["walnoot"],
+    configurator: "massief-16",
   },
 ];
 

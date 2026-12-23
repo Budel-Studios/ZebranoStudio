@@ -7,7 +7,7 @@ import type { Uitvoering } from "@/data/uitvoeringen";
 import { cn } from "@/lib/utils";
 
 /**
- * "Elk ontwerp, ook als …" on a door page: the five glass designs and the
+ * "Elk ontwerp, ook als …" on a door page: the glass designs and the
  * other collections, each linking to its page with this uitvoering already
  * chosen (?uitvoering=…), so the request button there matches.
  */

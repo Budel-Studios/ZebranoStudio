@@ -4,7 +4,7 @@ import type { UitvoeringSlug } from "@/data/uitvoeringen";
 /**
  * Door configurator (/configurator) — every choice, rule and room in one place.
  *
- * The slim designs 02, 03, 05 and 10 to 14 (December 2026) are Robbert's own:
+ * The slim designs 02, 03, 05 and 10 to 16 (December 2026) are Robbert's own:
  * their proportions come from the technical drawings (42 mm stiles, 54 mm
  * leaf, hidden steel). Structural calculation and real sizes are still open.
  *
@@ -65,6 +65,10 @@ export type Design = {
     size: Record<UitvoeringSlug, [number, number]>;
     /** Drawn with a fixed panel next to a hinged or pivot door (used by the drawing tool in /admin). */
     sidePanel?: boolean;
+    /** Drawn with a side light of this width (mm): the door starts with one. */
+    sideLight?: number;
+    /** The grip runs over its full length, however low it starts. */
+    longGrip?: boolean;
     /** Depth of the glass, behind the front face, in metres. */
     glassY: number;
     /** Centre height and length of the wooden grip, in metres. */
@@ -196,6 +200,29 @@ function mikRegions(w: number, h: number, exec?: UitvoeringSlug): Region[] {
     ...(grip ? [{ k: "wood", x, y: y1 + bar, w: strip, h: grip, t: 0.022 }, { k: "wood", x, y: top - bar, w: strip, h: bar, rail: true }] as Region[] : []),
     { k: "glass", x: STILE, y: rail, w: m - STILE, h: h - 2 * rail },
     { k: "glass", x, y: top, w: strip, h: h - rail - top },
+  ];
+}
+
+/** Lange greep: one pane of ribbed glass with a thin rail of 22 mm on both sides of it. */
+const thinRailRegions = (w: number, h: number, exec?: UitvoeringSlug): Region[] => [
+  ...slimPane(w, h, slimRail(exec)),
+  { k: "wood", x: STILE, y: Math.min(0.87, h * 0.4), w: w - 2 * STILE, h: 0.022, rail: true, t: 0.048 },
+];
+
+/** Smalle strook: a strip of 160 mm on the hinge side, two rails and a recessed grip in between on the other side. */
+function stripRegions(w: number, h: number, exec?: UitvoeringSlug): Region[] {
+  const rail = slimRail(exec), strip = 0.16, bar = 0.032, post = 0.02, a1 = 0.721, a2 = 0.963;
+  const m = STILE + strip, x = m + STILE, r = w - STILE, grip = exec === "roomdivider" ? 0 : 0.082, y1 = a1 + bar, mid = a2 - y1, y2 = a2 + bar;
+  return [
+    ...slimFrame(w, h, rail),
+    { k: "wood", x: m, y: rail, w: STILE, h: h - 2 * rail },
+    { k: "wood", x, y: a1, w: r - x, h: bar, rail: true },
+    { k: "wood", x, y: a2, w: r - x, h: bar, rail: true },
+    ...(grip ? [{ k: "wood", x: r - grip, y: y1, w: post, h: mid }, { k: "wood", x: r - grip + post, y: y1, w: grip - post, h: mid, t: 0.022 }] as Region[] : []),
+    { k: "glass", x: STILE, y: rail, w: strip, h: h - 2 * rail },
+    { k: "glass", x, y: rail, w: r - x, h: a1 - rail },
+    { k: "glass", x, y: y1, w: r - grip - x, h: mid },
+    { k: "glass", x, y: y2, w: r - x, h: h - rail - y2 },
   ];
 }
 
@@ -351,6 +378,35 @@ export const DESIGNS: Design[] = [
     light: (kind, w, h, exec) => slimPane(w, h, kind === "zij" ? slimRail(exec) : STILE),
     prijs: null,
     slim: { glass: ["ribbel", "satijn", "rook", "helder"], size: { draaideur: [1000, 2500], taatsdeur: [1000, 2500], schuifdeur: [955, 2475], roomdivider: [2240, 2600] }, glassY: 0.027, grip: [1, 0.25], frame: 0.03, species: ["noten"] },
+  },
+  {
+    // Designs 15 and 16 (23-12-2026): after two photos the owner sent of other makers' doors, worked out in our own construction.
+    id: "massief-15",
+    name: "Lange greep",
+    status: "Ontwerp 15, massief walnoot",
+    text: "Ribbelglas met één dunne regel en een houten greep die doorloopt tot onderaan, getekend met een zijlicht.",
+    hasWood: true,
+    hasGlass: true,
+    leafT: 0.054,
+    handles: ["houtgreep"],
+    regions: thinRailRegions,
+    light: (kind, w, h, exec) => slimPane(w, h, kind === "zij" ? slimRail(exec) : STILE),
+    prijs: null,
+    slim: { glass: ["ribbel", "satijn", "helder", "grijs", "brons"], size: SLIM_SIZE, sideLight: 400, glassY: 0.027, grip: [0.506, 0.988], longGrip: true, frame: 0.03, species: ["noten"] },
+  },
+  {
+    id: "massief-16",
+    name: "Smalle strook",
+    status: "Ontwerp 16, massief walnoot",
+    text: "Ribbelglas in vier vakken: een smalle strook over de volle hoogte en twee regels met een verdiept greepvlak.",
+    hasWood: true,
+    hasGlass: true,
+    leafT: 0.054,
+    handles: ["greepvlak"],
+    regions: stripRegions,
+    light: (kind, w, h, exec) => slimPane(w, h, kind === "zij" ? slimRail(exec) : STILE),
+    prijs: null,
+    slim: { glass: ["ribbel", "satijn", "helder", "grijs", "brons"], size: SLIM_SIZE, glassY: 0.024, grip: [0.86, 0.21], frame: 0.03, species: ["noten"] },
   },
   {
     id: "lijn",
@@ -645,7 +701,7 @@ export const PRICING: { enabled: boolean; currency: "EUR"; calc: (s: ConfigState
 
 export const OPEN_QUESTIONS = [
   "Helder, Blokjesglas, Ribbelglas en Ronde staven: de constructie wordt nog nagerekend en de maten meten we in.",
-  "Lucas, Vlakken, Latten en Mik: ook hier worden constructie en maten nog bevestigd.",
+  "Lucas, Vlakken, Latten, Mik, Lange greep en Smalle strook: ook hier worden constructie en maten nog bevestigd.",
   "Lijn en Venster zijn voorbeeldontwerpen.",
   "Zijlicht en bovenlicht: maten en bevestiging bepalen we per opening.",
   "Kleinste maten en grootste hoogte (nu voorbeeldwaarden). Een deurblad is maximaal 1000 mm breed.",
@@ -725,12 +781,21 @@ export function allowance(s: Pick<ConfigState, "design" | "exec" | "frame" | "mo
   return [20 + 2 * j + 6, 10 + j + 11];
 }
 
-/** Starting size in mm of a design in an uitvoering: the opening its drawn leaf needs. */
+/** Starting size in mm of a design in an uitvoering: the opening its drawn leaf needs, with its side light if it has one. */
 export function defaultSize(design: string, exec: UitvoeringSlug): [number, number] {
   const { slim } = getDesign(design), [w, h] = slim?.size[exec] ?? RULES[exec].def;
-  if (exec === "roomdivider" || exec === "schuifdeur") return [w, h];
+  if (exec === "roomdivider") return [w, h];
+  const side = slim?.sideLight ?? 0;
+  if (exec === "schuifdeur") return [w + side, h];
   const [a, b] = allowance({ design, exec, frame: slim && exec === "taatsdeur" ? "geen" : "smal", mount: "op" });
-  return [w + a, h + b];
+  return [w + a + side, h + b];
+}
+
+/** The side light a design is drawn with; goes with its defaultSize(). */
+export function drawnLight(s: ConfigState): Partial<ConfigState> {
+  const { slim } = getDesign(s.design);
+  if (!slim?.sideLight || s.exec === "roomdivider") return { side: "geen", leafW: 0 };
+  return { side: freeSide(s), leafW: s.exec === "schuifdeur" ? slim.size.schuifdeur[0] - allowance(s)[0] : slim.size[s.exec][0] };
 }
 
 /** What a design brings along when it is chosen: its own wood and glass. */
@@ -798,8 +863,12 @@ export function freeSide(s: ConfigState): "links" | "rechts" {
 }
 
 /** The parts of a side light or top light, in the style of the design. */
-export const lightRegions = (d: Design, kind: "zij" | "boven", w: number, h: number, exec: UitvoeringSlug): Region[] =>
-  d.light ? d.light(kind, w, h, exec) : d.regions(w, h, kind === "boven" ? undefined : exec);
+export function lightRegions(d: Design, kind: "zij" | "boven", w: number, h: number, exec: UitvoeringSlug): Region[] {
+  const make = (height: number) => (d.light ? d.light(kind, w, height, exec) : d.regions(w, height, kind === "boven" ? undefined : exec));
+  // Over a pivot door the lower rail is 65 mm as well: the upper pivot sits in it.
+  const extra = kind === "boven" && d.slim ? slimRail(exec) - STILE : 0;
+  return extra ? make(h - extra).map((r) => (r.y === 0 ? { ...r, h: r.h + extra } : { ...r, y: r.y + extra })) : make(h);
+}
 
 /** Range for the number of divider panels; free-standing panels keep a workable width. */
 export function panelRange(s: ConfigState): [number, number] {
@@ -969,6 +1038,6 @@ export function configuratorHref(p: Partial<ConfigState> = {}): string {
   const design = p.design ?? DEFAULT_STATE.design, exec = p.exec ?? DEFAULT_STATE.exec;
   // Without a size, start at the default size of this design in this uitvoering.
   const [width, height] = defaultSize(design, exec);
-  return `/configurator?c=${encodeState(normalize({ ...designDefaults(design), width, height, ...p }))}`;
+  return `/configurator?c=${encodeState(normalize({ ...designDefaults(design), width, height, ...(p.width ? {} : drawnLight({ ...DEFAULT_STATE, ...p, design, exec })), ...p }))}`;
 }
 export const inConfigurator = (designId: string) => DESIGNS.some((d) => d.id === designId);

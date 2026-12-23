@@ -7,7 +7,7 @@ import { submitAanvraag } from "@/app/contact/actions";
 import { Arrow } from "@/components/ui/arrow";
 import { button } from "@/components/ui/button";
 import {
-  configCode, defaultSize, designDefaults, DESIGNS, EXECS, execsFor, encodeState, FINISHES, fitPhoto, framesFor, freeSide, getDesign, getPhotoRoom, GLASS,
+  configCode, defaultSize, designDefaults, DESIGNS, drawnLight, EXECS, execsFor, encodeState, FINISHES, fitPhoto, framesFor, freeSide, getDesign, getPhotoRoom, GLASS,
   glassFor, GRAINS, handlesFor, layout, lightRegions, limits, panelRange, METALS, nameOf,
   normalize, OPEN_QUESTIONS, PATTERNS, photoRoomsFor, RELIEFS, ROOMS, RULES, SHEENS, showsMetal, speciesFor, summaryRows, visibleSteps, woodName,
   type ConfigState, type Design, type Option, type PhotoRoom, type Region,
@@ -219,8 +219,10 @@ export function Configurator({ initial }: { initial: Partial<ConfigState> | null
       if (next.design !== prev.design || exec !== prev.exec) {
         // The opening in the wall stays the visitor's own; an untouched size follows the drawn one.
         const [w, h] = defaultSize(prev.design, prev.exec), [nw, nh] = defaultSize(next.design, exec);
-        if (was !== is || (prev.width === w && prev.height === h)) Object.assign(next, { width: nw, height: nh });
+        if (was !== is || (prev.width === w && prev.height === h)) Object.assign(next, { width: nw, height: nh }, drawnLight({ ...next, exec }));
       }
+      // Another opening: let layout() choose the leaf again.
+      if (p.width && p.width !== prev.width) next.leafW = 0;
       // A side light or top light that was only there because the opening needed it goes again when it no longer does.
       if ((p.width || p.height) && !is) {
         const before = layout(prev), after = layout(normalize({ ...next, side: "geen", top: "geen" }));

@@ -53,6 +53,7 @@
   --color-forest-line: var(--forest-line);
   --color-ink: var(--ink);
   --color-copper: var(--copper);
+  --color-finish-walnut: var(--finish-walnut);
   --color-finish-black: var(--finish-black);
   --color-finish-bronze: var(--finish-bronze);
   --color-finish-anthracite: var(--finish-anthracite);
@@ -75,6 +76,7 @@
   --forest-line: oklch(0.953 0.008 95 / 0.16);
   --ink: oklch(0.225 0.012 135);
   --copper: oklch(0.6 0.115 50);
+  --finish-walnut: oklch(0.42 0.05 50);
   --finish-black: oklch(0.2 0.005 135);
   --finish-bronze: oklch(0.5 0.07 60);
   --finish-anthracite: oklch(0.36 0.008 250);

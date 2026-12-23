@@ -112,7 +112,7 @@ export default async function GlassDoorPage({ params }: { params: Promise<{ ontw
                 subject={door.name}
                 contactQuery={`ontwerp=${door.slug}`}
                 initial={door.uitvoering}
-                configurator={isModuleOn("configurator") && inConfigurator(door.slug) ? door.slug : undefined}
+                configurator={isModuleOn("configurator") && inConfigurator(door.configurator ?? door.slug) ? (door.configurator ?? door.slug) : undefined}
                 note={`Op de foto als ${door.type.toLowerCase()}. ${door.name} kan in alle vier.`}
                 compact
               />

@@ -422,7 +422,7 @@ export class ConfiguratorScene {
     if (s.handle === "greepvlak") return; // part of the leaf itself, see regions()
     if (s.handle === "houtgreep") {
       // Solid wood grip on the 42 mm stile, with a finger groove towards the glass.
-      const [gy, len] = d.slim?.grip ?? [hy, 0.36], L = Math.min(len, h * 0.35), cy = Math.min(gy, h * 0.5);
+      const [gy, len] = d.slim?.grip ?? [hy, 0.36], L = d.slim?.longGrip ? len : Math.min(len, h * 0.35), cy = Math.min(gy, h * 0.5);
       if (d.slim?.flatGrip) {
         const x0 = w - 0.078, r = 0.026, sh = new THREE.Shape();
         sh.moveTo(x0 + r, cy - L / 2);

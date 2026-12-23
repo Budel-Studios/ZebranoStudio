@@ -12,13 +12,13 @@ import { pageMetadata } from "@/lib/seo";
 import { cn } from "@/lib/utils";
 
 export const metadata = pageMetadata({
-  title: "Glascollectie: vijf ontwerpen in glas en staal",
+  title: "Glascollectie: zeven ontwerpen in glas, staal en hout",
   description:
-    "Ontdek de glasdeuren Jesse, Bo, Merle, Lucas en Guus: elk ontwerp als taatsdeur, schuifdeur, draaideur of roomdivider, van glas en staal en volledig op maat.",
+    "Ontdek onze zeven glasdeuren, van Jesse met één vlak helder glas tot ribbelglas in massief walnoot: elk ontwerp als taatsdeur, schuifdeur, draaideur of roomdivider.",
   path: "/collecties/glas",
 });
 
-/** Glascollectie — the five designs as in the Lovable design. */
+/** Glascollectie — the five designs from the Lovable design and two in solid walnut. */
 export default function GlassCollectionPage() {
   return (
     <>
@@ -38,7 +38,7 @@ export default function GlassCollectionPage() {
           </div>
           <div className="animate-rise [animation-delay:120ms] lg:col-span-5">
             <p className="text-lg leading-relaxed text-muted-foreground">
-              Vijf ontwerpen van glas en staal, elk met een eigen karakter. Ieder ontwerp maken we volledig op maat, in het
+              Zeven ontwerpen van glas met staal of massief walnoot, elk met een eigen karakter. Ieder ontwerp maken we volledig op maat, in het
               profiel en glas dat bij jouw huis past, met veiligheidsglas en verfijnde afwerkingen. En in de uitvoering die jij
               kiest.
             </p>
