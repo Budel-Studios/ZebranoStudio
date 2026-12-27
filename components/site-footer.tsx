@@ -96,6 +96,10 @@ export function SiteFooter() {
           </ul>
           <p className="text-sage-foreground/70">
             © {new Date().getFullYear()} {company.naam} · een handelsnaam van {company.entiteit} · KvK {company.kvk}
+            {" · "}
+            <a href="https://budelstudios.com" target="_blank" rel="noopener" className="link-line">
+              Website door Budel Studios
+            </a>
           </p>
         </div>
       </div>
