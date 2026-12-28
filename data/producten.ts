@@ -216,7 +216,7 @@ export const doorPages: DoorPage[] = [
     meta: {
       title: "Roomdividers en scheidingswanden op maat",
       description:
-        "Roomdividers op maat van Zebrano Studio: vast, schuivend of vouwend, in hout, fineer, lak of glas. Privacy en structuur zonder licht te verliezen. Vraag een voorstel.",
+        "Roomdividers op maat van Zebrano Studio: vast, schuivend of vouwend, in hout, fineer, lak of glas. Privacy zonder licht te verliezen. Vraag een voorstel.",
     },
     hero: { src: "/images/door-roomdivider.jpg", alt: "Roomdivider van glas met zwarte profielen tussen keuken en eetplek" },
     basics: [

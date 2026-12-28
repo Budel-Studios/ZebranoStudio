@@ -5,7 +5,7 @@ import { pageMetadata } from "@/lib/seo";
 export const metadata = pageMetadata({
   title: "Glascollectie: glazen deuren in massief hout",
   description:
-    "Ontdek onze glazen deuren in massief hout, van Bo met één doorlopend glasvlak tot Mees met negen vakken: elk ontwerp als taatsdeur, schuifdeur, draaideur of roomdivider.",
+    "Ontdek onze glazen deuren in massief hout, van Bo met één glasvlak tot Mees met negen vakken. Als taatsdeur, schuifdeur, draaideur of roomdivider.",
   path: "/collecties/glas",
 });
 

@@ -17,7 +17,7 @@ import {
 } from "@/data/materialenbibliotheek";
 import { serviceTabs } from "@/data/service";
 import { isModuleOn } from "@/lib/site";
-import { pageMetadata } from "@/lib/seo";
+import { metaDescription, pageMetadata } from "@/lib/seo";
 import { cn } from "@/lib/utils";
 
 export const dynamicParams = false;
@@ -31,8 +31,8 @@ export async function generateMetadata({ params }: { params: Promise<{ materiaal
   const m = getMaterial(materiaal);
   if (!m) return {};
   return pageMetadata({
-    title: `${m.name} (${getCategory(m.category).label.toLowerCase()})`,
-    description: `${m.description} Bekijk tint, stijl en toepassingen in de materialenbibliotheek van Zebrano Studio.`,
+    title: getCategory(m.category).seoTitle(lowerFirst(m.name)),
+    description: metaDescription(m.description, "Bekijk tint, stijl en toepassingen in de materialenbibliotheek."),
     path: `/materialenbibliotheek/${m.slug}`,
   });
 }

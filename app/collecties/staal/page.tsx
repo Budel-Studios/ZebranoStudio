@@ -3,7 +3,7 @@ import { STEEL_DOORS } from "@/data/staaldeuren";
 import { pageMetadata } from "@/lib/seo";
 
 export const metadata = pageMetadata({
-  title: "Staalcollectie: vijf glazen deuren met stalen profiel",
+  title: "Staalcollectie: stalen glasdeuren op maat",
   description:
     "Ontdek de stalen glasdeuren Jesse, Bo, Merle, Lucas en Guus: elk ontwerp als taatsdeur, schuifdeur, draaideur of roomdivider, volledig op maat.",
   path: "/collecties/staal",

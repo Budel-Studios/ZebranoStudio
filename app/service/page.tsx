@@ -9,7 +9,7 @@ import { pageMetadata } from "@/lib/seo";
 import { cn } from "@/lib/utils";
 
 export const metadata = pageMetadata({
-  title: "Service: bestelproces, levering, garantie en onderhoud",
+  title: "Service: bestellen, levering en onderhoud",
   description:
     "Hoe bestellen werkt bij Zebrano Studio: van consult en inmeten tot levering, installatie, garantie en onderhoud van je maatwerk deur.",
   path: "/service",
