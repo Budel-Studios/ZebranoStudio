@@ -207,7 +207,6 @@ export function gripSpan(i: TechInput): Span {
   if (l) return [i.gripCentre - l / 2, i.gripCentre + l / 2];
   if (i.gripSize === "volledig") return [a, b];
   if (i.gripPos === "onder") return [a, mid];
-  if (i.gripPos === "boven") return [mid, b];
   const half = Math.round((b - a) / 4);
   return [mid - half, mid + half];
 }
@@ -220,9 +219,8 @@ export function handlesFor(i: TechInput) {
   return HANDLES.filter(({ id }) =>
     id === "geul" ? ["03", "14", "15"].includes(nr) : id === "schaduwregel" ? ["02", "03", "15"].includes(nr) : true);
 }
-/** Lengths and positions that fit: on a round leaf a grip cannot run to the top. */
+/** Lengths that fit: on a round leaf a grip cannot run to the top. */
 export const sizesFor = (i: TechInput) => GRIP_SIZES.filter((s) => s.id !== "volledig" || !rounded(i));
-export const positionsFor = (i: TechInput) => GRIP_POSITIONS.filter((p) => p.id !== "boven" || !rounded(i));
 /** Choose a grip and put it at its drawn height. */
 export function withHandle(i: TechInput, id: HandleId): TechInput {
   const h = handle(id), slim = techDesign(i.design).slim!, n = { ...i, handle: id };
@@ -263,7 +261,7 @@ export function change(prev: TechInput, design: string, exec: UitvoeringSlug): T
   if (n.design === prev.design) keep("species", "glass", "gripCentre");
   if (prev.handle !== "eigen" && handlesFor(n).some((h) => h.id === prev.handle)) {
     if (sizesFor(n).some((s) => s.id === prev.gripSize)) keep("gripSize");
-    if (positionsFor(n).some((s) => s.id === prev.gripPos)) keep("gripPos");
+    keep("gripPos");
     if (n.design === prev.design && n.exec === prev.exec) keep("handle");
     else Object.assign(n, withHandle(n, prev.handle));
   }
@@ -342,7 +340,6 @@ export function check(i: TechInput): Partial<Record<keyof TechInput, string>> {
   if (Object.keys(e).length) return e;
   if (!handlesFor(i).some((h) => h.id === i.handle)) e.handle = "Deze greep past niet op dit deurblad. Kies een andere greep.";
   else if (isSized(i) && !sizesFor(i).some((s) => s.id === i.gripSize)) e.gripSize = "Op een rond deurblad kan de greep niet tot boven lopen. Kies een andere maat.";
-  else if (isSized(i) && i.gripSize === "groot" && !positionsFor(i).some((s) => s.id === i.gripPos)) e.gripPos = "Op een rond deurblad kan de greep niet tot boven lopen. Kies midden of onder.";
   else if (hasCentre(i)) {
     const [lo, hi] = gripRange(i);
     if (lo > hi) e.handle = "Deze greep is te lang voor dit deurblad. Kies een andere greep.";

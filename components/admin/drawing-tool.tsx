@@ -7,7 +7,7 @@ import { button } from "@/components/ui/button";
 import { container } from "@/components/ui/primitives";
 import { execsFor, glassFor, speciesFor } from "@/data/configurator";
 import {
-  buildDoor, change, check, divide, encodeTech, handlesFor, hasCentre, isSized, leafSize, type Lights, openingFor, positionsFor, sizesFor, TECH_DESIGNS, techDesign, type TechInput, withHandle,
+  buildDoor, change, check, divide, encodeTech, handlesFor, hasCentre, isSized, leafSize, type Lights, openingFor, sizesFor, TECH_DESIGNS, techDesign, type TechInput, withHandle,
 } from "@/lib/tekening/model";
 import { GRIP_POSITIONS, GRIP_SIZES, HANDLES } from "@/lib/tekening/handles";
 import { buildModelSpace, buildSheets } from "@/lib/tekening/sheets";
@@ -152,7 +152,7 @@ export function DrawingTool({ initial, date }: { initial: TechInput; date: strin
                 onChange={(gripSize) => set(withHandle({ ...draft, gripSize }, draft.handle))} />
             )}
             {sized && isSized(draft) && draft.gripSize === "groot" && (
-              <Select label="Positie greep" value={draft.gripPos} options={GRIP_POSITIONS.filter((p) => p.id === draft.gripPos || positionsFor(draft).includes(p))} onChange={(gripPos) => set({ gripPos })} />
+              <Select label="Positie greep" value={draft.gripPos} options={GRIP_POSITIONS} onChange={(gripPos) => set({ gripPos })} />
             )}
             {design.hasGlass && <Select label="Glas" value={draft.glass} options={glassFor(design)} onChange={(glass) => set({ glass })} />}
             <Labelled label="Project op de tekening">

@@ -28,16 +28,16 @@ export type Handle = {
 /**
  * Lengths of the raised grips (Robbert, 30-12-2026): small, medium, large and
  * full height. The large one is half the leaf and runs from the middle to the
- * bottom, from the middle to the top, or sits in the middle.
+ * bottom, or sits in the middle.
  */
 export type GripSize = "klein" | "middel" | "groot" | "volledig";
-export type GripPos = "onder" | "midden" | "boven";
+export type GripPos = "onder" | "midden";
 export const GRIP_SIZES: Array<{ id: GripSize; name: string; length?: number }> = [
   { id: "klein", name: "Klein, 300 mm", length: 300 }, { id: "middel", name: "Middel, 600 mm", length: 600 },
   { id: "groot", name: "Groot, halve deurhoogte" }, { id: "volledig", name: "Volledig, van onder tot boven" },
 ];
 export const GRIP_POSITIONS: Array<{ id: GripPos; name: string }> = [
-  { id: "onder", name: "Onder, van midden tot onderaan" }, { id: "midden", name: "Midden" }, { id: "boven", name: "Boven, van midden tot bovenaan" },
+  { id: "onder", name: "Onder, van midden tot onderaan" }, { id: "midden", name: "Midden" },
 ];
 /** Free space below and above a grip that runs to the end of the leaf. */
 export const GRIP_CLEAR = { low: 5, high: 16 };
