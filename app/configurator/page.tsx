@@ -7,7 +7,7 @@ import { isModuleOn } from "@/lib/site";
 export const metadata = pageMetadata({
   title: "Stel je deur samen in 3D",
   description:
-    "Stel je eigen Zebrano-deur samen: kies het ontwerp en de uitvoering, vul je opening in, met of zonder zijlicht en bovenlicht, kies het hout, het glas en het beslag, bekijk hem in een ruimte naar keuze en vraag een voorstel aan.",
+    "Stel je binnendeur op maat samen in 3D: kies ontwerp, uitvoering, hout, glas en beslag, bekijk hem in een ruimte naar keuze en vraag een voorstel aan.",
   path: "/configurator",
 });
 

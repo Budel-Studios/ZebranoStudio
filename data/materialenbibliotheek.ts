@@ -47,6 +47,8 @@ export type CategorySlug =
 export const CATEGORIES: Array<{
   slug: CategorySlug;
   label: string;
+  /** Page title for search results; `name` is the material in mid-sentence form. */
+  seoTitle: (name: string) => string;
   intro: string;
   /** Matching question in the "Onderhoud & verzorging" tab of data/service.ts. */
   care?: string;
@@ -54,6 +56,7 @@ export const CATEGORIES: Array<{
   {
     slug: "massief-hout",
     label: "Massief hout",
+    seoTitle: (name) => `Binnendeuren van massief ${name}`,
     intro:
       "Natuurlijke hardhoutsoorten zoals eik, noten en zebrano vormen de basis van onze collecties. Elke houtsoort wordt zorgvuldig gekozen op sterkte, nerf en afwerking.",
     care: "Massief hout",
@@ -61,6 +64,7 @@ export const CATEGORIES: Array<{
   {
     slug: "houtfineer",
     label: "Houtfineer",
+    seoTitle: (name) => `Binnendeuren met ${name}`,
     intro:
       "Een verfijnde laag echt hout, waarmee unieke structuren en zeldzame houtsoorten tot leven komen — consistent en elegant.",
     care: "Houtfineer",
@@ -68,6 +72,7 @@ export const CATEGORIES: Array<{
   {
     slug: "glas",
     label: "Glas",
+    seoTitle: (name) => `Binnendeuren met ${name}`,
     intro:
       "Helder, getint of gestructureerd glas opent ruimtes met licht en transparantie — van privacyglas tot glazen statementdeuren.",
     care: "Glas",
@@ -75,24 +80,28 @@ export const CATEGORIES: Array<{
   {
     slug: "steen-keramiek",
     label: "Steen & keramiek",
+    seoTitle: (name) => `Binnendeuren met ${name}`,
     intro: "Marmer, travertin of keramische panelen geven onze ontwerpen een gevoel van degelijkheid en luxe.",
     care: "Steen & keramiek",
   },
   {
     slug: "3d-panelen",
     label: "3D-panelen",
+    seoTitle: (name) => `Binnendeuren met ${name}`,
     intro:
       "Panelen met diepte: gedurfde patronen en verfijnde materialen, ideaal voor accentwanden en ruimtes die om artistieke diepte vragen.",
   },
   {
     slug: "metaal-profielen",
     label: "Metaal & profielen",
+    seoTitle: (name) => `Deurprofielen in ${name}`,
     intro: "Accenten in aluminium, brons of staal zorgen voor contrast en precisie, in kozijnen, scharnieren en details.",
     care: "Beslag & metaal",
   },
   {
     slug: "lak-afwerking",
     label: "Lak & afwerking",
+    seoTitle: () => "Binnendeuren gelakt in RAL-kleur",
     intro:
       "Van matte oliën tot diepe beitsen en gladde lak: elke afwerking is gekozen om het natuurlijke karakter van het materiaal te beschermen en te versterken.",
   },

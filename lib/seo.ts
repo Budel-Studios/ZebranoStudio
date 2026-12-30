@@ -18,6 +18,24 @@ export const DEFAULT_OG_IMAGE = {
   alt: "Zebrano Studio — exclusieve binnendeuren op maat",
 };
 
+const MAX_DESCRIPTION = 160;
+
+/**
+ * Description for search results, built from page text: as many whole
+ * sentences as fit, followed by `ending` when there is room for it.
+ */
+export function metaDescription(text: string, ending: string): string {
+  const [first, ...rest] = text.split(/(?<=[.!?])\s+/);
+  const fits = (value: string) => value.length <= MAX_DESCRIPTION;
+  let result = first;
+  for (const sentence of rest) {
+    if (!fits(`${result} ${sentence}`)) break;
+    result = `${result} ${sentence}`;
+  }
+  if (fits(`${result} ${ending}`)) result = `${result} ${ending}`;
+  return result;
+}
+
 export function pageMetadata({
   title,
   absoluteTitle,
