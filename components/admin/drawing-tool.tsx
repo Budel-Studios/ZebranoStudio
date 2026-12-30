@@ -7,8 +7,9 @@ import { button } from "@/components/ui/button";
 import { container } from "@/components/ui/primitives";
 import { execsFor, glassFor, speciesFor } from "@/data/configurator";
 import {
-  buildDoor, change, check, divide, encodeTech, leafSize, type Lights, openingFor, TECH_DESIGNS, techDesign, type TechInput,
+  buildDoor, change, check, divide, encodeTech, handlesFor, hasCentre, leafSize, type Lights, openingFor, TECH_DESIGNS, techDesign, type TechInput, withHandle,
 } from "@/lib/tekening/model";
+import { HANDLES } from "@/lib/tekening/handles";
 import { buildModelSpace, buildSheets } from "@/lib/tekening/sheets";
 import { cn } from "@/lib/utils";
 
@@ -55,6 +56,8 @@ export function DrawingTool({ initial, date }: { initial: TechInput; date: strin
     ...(split.needSide ? ["Een deurblad is maximaal 1000 mm breed. Bij deze breedte hoort een zijlicht."] : []),
     ...(split.needTop ? ["Bij deze hoogte hoort een bovenlicht."] : []),
   ];
+  // A grip that no longer fits stays in the list, so the field shows what the message is about.
+  const gripOptions = divider || !sized ? [] : HANDLES.filter((h) => h.id === draft.handle || handlesFor(draft).includes(h));
   const [lw, lh] = leafSize(draft), width = byLeaf ? lw : draft.width, height = byLeaf ? lh : draft.height;
   const setSize = (w: number, h: number) => {
     const [ow, oh] = byLeaf ? openingFor(draft, w, h) : [w, h];
@@ -113,7 +116,7 @@ export function DrawingTool({ initial, date }: { initial: TechInput; date: strin
               <NumberField label={divider ? "Totale breedte" : "Breedte"} value={width} error={!!errors.width} onChange={(v) => setSize(v, height)} />
               <NumberField label={divider ? "Kamerhoogte" : "Hoogte"} value={height} error={!!errors.height} onChange={(v) => setSize(width, v)} />
               {!divider && <NumberField label="Wanddikte" value={draft.wall} error={!!errors.wall} onChange={(wall) => set({ wall })} />}
-              {!divider && <NumberField label="Hart greep" value={draft.gripCentre} error={!!errors.gripCentre} onChange={(gripCentre) => set({ gripCentre })} />}
+              {!divider && hasCentre(draft) && <NumberField label="Hart greep" value={draft.gripCentre} error={!!errors.gripCentre} onChange={(gripCentre) => set({ gripCentre })} />}
               {divider && !screen && <NumberField label="Panelen" unit="stuks" value={draft.panels} error={!!errors.panels} onChange={(panels) => set({ panels })} />}
               {divider && !screen && <NumberField label="Tussenruimte" value={draft.gap} error={!!errors.gap} onChange={(gap) => set({ gap })} />}
             </div>
@@ -143,6 +146,7 @@ export function DrawingTool({ initial, date }: { initial: TechInput; date: strin
 
           <div className="space-y-4 border-t pt-6">
             <Select label="Hout" value={draft.species} options={speciesFor(design)} onChange={(species) => set({ species })} />
+            {!divider && sized && <Select label="Greep" value={draft.handle} options={gripOptions} onChange={(h) => set(withHandle(draft, h))} />}
             {design.hasGlass && <Select label="Glas" value={draft.glass} options={glassFor(design)} onChange={(glass) => set({ glass })} />}
             <Labelled label="Project op de tekening">
               {(id) => <input id={id} className={field} value={project} maxLength={60} autoComplete="off" onChange={(e) => setProject(e.target.value)} />}

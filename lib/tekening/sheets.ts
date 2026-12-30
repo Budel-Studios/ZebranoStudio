@@ -1,6 +1,7 @@
 import {
   acrossAt, type Detail, glassList, leafWeight, LT, nl, partList, rectPts, sectionH, sectionV, woodVolume, type Door, type Pane, type Part, type Pt, type Rect, type Span, uprightAt,
 } from "@/lib/tekening/model";
+import { handle } from "@/lib/tekening/handles";
 
 /**
  * Turns a door into drawings: A3 sheets (front view and vertical section,
@@ -293,6 +294,7 @@ function drawDetails(page: View, d: Door, row: Row, y: number) {
       if (e.t === "H") w.dim(s, clip[1] - 8, false, clip[1]);
       else w.dim(s, clip[2] + 8, true, clip[2]);
     }
+    for (const q of e.dims ?? []) w.dim(e.t === "V" ? q.s : q.vert ? [-q.s[1], -q.s[0]] : q.s, e.t === "V" || q.vert ? q.at : -q.at, q.vert);
     if (e.t === "H") w.dim([-LT, 0], clip[2] + 8, true, clip[2]);
     x += (clip[2] - clip[0]) / 2 + gap;
   }
@@ -302,7 +304,9 @@ function sheet2(d: Door, on: Page, row: Row): Sheet {
   const page = sheetFrame(d, on, title, `1:${sc} en 1:2 (A3)`), v = new View(page.out, 18 - x0 / sc, 262, sc);
   page.text([16, 280], `Doorsnede H-H op ${nl(d.hz)} mm, 1:${sc} (voorzijde boven)`, 2.4, "l", true);
   horizontal(v, d);
-  const low = -(d.hasOpening ? Math.max(d.wy[1], LT + 40) : LT);
+  // A pivot door has the standard grip on the back as well: keep the sizes clear of it.
+  const grip = d.input.handle !== "eigen" && d.input.exec === "taatsdeur" ? handle(d.input.handle).out : 0;
+  const low = -(d.hasOpening ? Math.max(d.wy[1], LT + 40, grip && LT + grip + 5) : LT);
   rows(v, d.hd, low, 6, 6);
   drawDetails(page, d, row, 52);
   return { title, prims: page.out };
