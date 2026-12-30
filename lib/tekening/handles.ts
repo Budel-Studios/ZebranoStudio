@@ -11,39 +11,68 @@ type P = [number, number];
 export type Handle = {
   id: HandleId;
   name: string;
-  /** For the list of sizes. */
+  /** Cross-section or full size, for the list of sizes. */
   size: string;
-  /** Length around the centre in mm; without it the grip follows the height of the leaf. */
+  /** Raised grip that comes in four lengths, see GRIP_SIZES. */
+  sized?: true;
+  /** Height of a grip with one fixed size around the centre. */
   length?: number;
   /** Centre above the bottom of the leaf. */
   centre?: number;
   /** How far it sticks out in front of the leaf. */
   out: number;
-  notes: string[];
+  /** `l` is the length of a grip that comes in four lengths. */
+  notes: (l: number) => string[];
 };
+
+/**
+ * Lengths of the raised grips (Robbert, 30-12-2026): small, medium, large and
+ * full height. The large one is half the leaf and runs from the middle to the
+ * bottom, from the middle to the top, or sits in the middle.
+ */
+export type GripSize = "klein" | "middel" | "groot" | "volledig";
+export type GripPos = "onder" | "midden" | "boven";
+export const GRIP_SIZES: Array<{ id: GripSize; name: string; length?: number }> = [
+  { id: "klein", name: "Klein, 300 mm", length: 300 }, { id: "middel", name: "Middel, 600 mm", length: 600 },
+  { id: "groot", name: "Groot, halve deurhoogte" }, { id: "volledig", name: "Volledig, van onder tot boven" },
+];
+export const GRIP_POSITIONS: Array<{ id: GripPos; name: string }> = [
+  { id: "onder", name: "Onder, van midden tot onderaan" }, { id: "midden", name: "Midden" }, { id: "boven", name: "Boven, van midden tot bovenaan" },
+];
+/** Free space below and above a grip that runs to the end of the leaf. */
+export const GRIP_CLEAR = { low: 5, high: 16 };
+/** Number of fixings over length l, at most `step` apart. */
+const fixings = (l: number, step: number) => Math.max(2, Math.ceil((l - 100) / step) + 1);
+const COUNT = ["nul", "een", "twee", "drie", "vier", "vijf", "zes", "zeven", "acht", "negen", "tien", "elf", "twaalf"];
+const count = (n: number) => COUNT[n] ?? String(n);
+/** Pins of the round bar, measured from its lower end: at most 600 mm apart. */
+export function barPins(l: number): number[] {
+  const end = l < 450 ? 50 : l < 900 ? 100 : 150, n = Math.max(1, Math.ceil((l - 2 * end) / 600));
+  return Array.from({ length: n + 1 }, (_, k) => end + (k * (l - 2 * end)) / n);
+}
 
 const TEST = "Sterkte van de greep niet nagerekend: maak eerst een proefstuk van 500 mm en belast het.";
 export const HANDLES: Handle[] = [
-  { id: "eigen", name: "Zoals getekend", size: "", out: 40, notes: [] },
+  { id: "eigen", name: "Zoals getekend", size: "", out: 40, notes: () => [] },
   {
-    id: "vleugel", name: "Vleugel, lange greep", size: "1200 x 47 x 44 mm", length: 1200, centre: 1060, out: 44,
-    notes: ["Greep Vleugel: hoekprofiel met vijf bouten M5 in blindklinkmoeren in de stalen koker. Moeren plaatsen vóór de assemblage. Greep vanaf de glaskant vastschroeven. Bij een taatsdeur de moeren voor en achter 40 mm in hoogte verspringen.", TEST],
+    id: "vleugel", name: "Vleugel, zwevende lat", size: "47 x 44 mm", sized: true, centre: 1060, out: 44,
+    notes: (l) => [`Greep Vleugel: hoekprofiel met ${count(fixings(l, 275))} bouten M5 in blindklinkmoeren in de stalen koker. Moeren plaatsen vóór de assemblage. Greep vanaf de glaskant vastschroeven. Bij een taatsdeur de moeren voor en achter 40 mm in hoogte verspringen.`, TEST],
   },
   {
-    id: "vouw", name: "Vouw, volle hoogte", size: "40 x 32 mm, 5 mm vrij onder en 16 mm boven", out: 32,
-    notes: ["Greep Vouw: hangt met zes ingelaten sleutelgatplaatjes aan schroeven in de stalen koker, niet lijmen. Groef in de sluitstijl vóór de assemblage frezen.", TEST],
+    id: "vouw", name: "Vouw, gevouwen rand", size: "40 x 32 mm", sized: true, centre: 1060, out: 32,
+    notes: (l) => [`Greep Vouw: hangt met ${count(fixings(l, 440))} ingelaten sleutelgatplaatjes aan schroeven in de stalen koker, niet lijmen. Groef in de sluitstijl vóór de assemblage frezen.`, TEST],
   },
   {
     id: "geul", name: "Geul, verdiept", size: "32 mm breed, voor 22 en achter 20 mm diep", out: 0,
-    notes: ["Greep Geul: kern in de sponning van de sluitstijl, voorste greeplat op de kern gelijmd. Achterste greeplat geschroefd: die houdt ook het glas.", TEST],
+    notes: () => ["Greep Geul: kern in de sponning van de sluitstijl, voorste greeplat op de kern gelijmd. Achterste greeplat geschroefd: die houdt ook het glas.", TEST],
   },
   {
-    id: "rondstaaf", name: "Rondstaaf, lange ronde greep", size: "rond 28 x 1500 mm", length: 1500, centre: 1100, out: 65,
-    notes: ["Greep Rondstaaf: drie pennen van 12 mm met M6 in blindklinkmoeren in de stalen koker. Moeren plaatsen vóór de assemblage. Bij een taatsdeur zitten de pennen achter 30 mm hoger dan voor.", TEST],
+    id: "rondstaaf", name: "Rondstaaf, ronde greep", size: "rond 28 mm", sized: true, centre: 1060, out: 65,
+    notes: (l) => [`Greep Rondstaaf: ${count(barPins(l).length)} pennen van 12 mm met M6 in blindklinkmoeren in de stalen koker. Moeren plaatsen vóór de assemblage. Bij een taatsdeur zitten de pennen achter 30 mm hoger dan voor.`, TEST],
   },
   {
     id: "schaduwregel", name: "Schaduwregel, liggend", size: "regel van 88 x 54 mm, groef 40 x 23 mm aan beide zijden", length: 88, centre: 1044, out: 0,
-    notes: ["Schaduwregel: greepgroef met 12 mm ondersnijding naar boven. Vast in de stijlen met pennen die het staal vrijlaten.", TEST],
+    notes: () => ["Schaduwregel: greepgroef met 12 mm ondersnijding naar boven. Vast in de stijlen met pennen die het staal vrijlaten.", TEST],
   },
 ];
 export const handle = (id: HandleId) => HANDLES.find((h) => h.id === id) ?? HANDLES[0];
@@ -56,10 +85,10 @@ export const VLEUGEL: P[] = [[3, -28], [3, -44], [50, -37], [50, -28], [24, -28]
 /** Aluminium angle 20 x 15 x 3 that carries it. */
 export const VLEUGEL_ANGLE: P[] = [[9, 0], [24, 0], [24, -20], [21, -20], [21, -3], [9, -3]];
 export const VOUW: P[] = [[2, 0], [2, -12], [42, -32], [42, -22], [20, -12], [20, 0]];
-/** Groove in the front of the closing stile for the fingers: x from, x to, depth, and what stays closed at both ends. */
-export const VOUW_GROOVE = { x: [28, 42] as P, depth: 11, end: 70 };
-/** Round bar, its spacers and pins; positions from the centre of the grip. */
-export const BAR = { x: 16.5, y: -51, r: 14, spacer: 10, pin: 6, at: [-600, 0, 600] };
+/** Groove in the front of the closing stile for the fingers: x from, x to, depth, what stays closed at both ends of the leaf, and how far it stops before the end of a shorter grip. */
+export const VOUW_GROOVE = { x: [28, 42] as P, depth: 11, end: 70, inset: 15 };
+/** Round bar, its spacers and pins. */
+export const BAR = { x: 16.5, y: -51, r: 14, spacer: 10, pin: 6 };
 /** Strip between the closing stile and the glass: glass in view starts at `glass`. */
 export const GEUL = {
   glass: 112, pane: 103, open: [42, 74] as P,

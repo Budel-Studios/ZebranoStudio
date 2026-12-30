@@ -7,9 +7,9 @@ import { button } from "@/components/ui/button";
 import { container } from "@/components/ui/primitives";
 import { execsFor, glassFor, speciesFor } from "@/data/configurator";
 import {
-  buildDoor, change, check, divide, encodeTech, handlesFor, hasCentre, leafSize, type Lights, openingFor, TECH_DESIGNS, techDesign, type TechInput, withHandle,
+  buildDoor, change, check, divide, encodeTech, handlesFor, hasCentre, isSized, leafSize, type Lights, openingFor, positionsFor, sizesFor, TECH_DESIGNS, techDesign, type TechInput, withHandle,
 } from "@/lib/tekening/model";
-import { HANDLES } from "@/lib/tekening/handles";
+import { GRIP_POSITIONS, GRIP_SIZES, HANDLES } from "@/lib/tekening/handles";
 import { buildModelSpace, buildSheets } from "@/lib/tekening/sheets";
 import { cn } from "@/lib/utils";
 
@@ -147,6 +147,13 @@ export function DrawingTool({ initial, date }: { initial: TechInput; date: strin
           <div className="space-y-4 border-t pt-6">
             <Select label="Hout" value={draft.species} options={speciesFor(design)} onChange={(species) => set({ species })} />
             {!divider && sized && <Select label="Greep" value={draft.handle} options={gripOptions} onChange={(h) => set(withHandle(draft, h))} />}
+            {sized && isSized(draft) && (
+              <Select label="Maat greep" value={draft.gripSize} options={GRIP_SIZES.filter((s) => s.id === draft.gripSize || sizesFor(draft).includes(s))}
+                onChange={(gripSize) => set(withHandle({ ...draft, gripSize }, draft.handle))} />
+            )}
+            {sized && isSized(draft) && draft.gripSize === "groot" && (
+              <Select label="Positie greep" value={draft.gripPos} options={GRIP_POSITIONS.filter((p) => p.id === draft.gripPos || positionsFor(draft).includes(p))} onChange={(gripPos) => set({ gripPos })} />
+            )}
             {design.hasGlass && <Select label="Glas" value={draft.glass} options={glassFor(design)} onChange={(glass) => set({ glass })} />}
             <Labelled label="Project op de tekening">
               {(id) => <input id={id} className={field} value={project} maxLength={60} autoComplete="off" onChange={(e) => setProject(e.target.value)} />}

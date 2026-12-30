@@ -1,6 +1,6 @@
 import { allowance, DEFAULT_STATE, DESIGNS, EXECS, isArched, layout, MERLE_BARS, OLD_DESIGNS, RULES, type ConfigState, type GlassId, type Layout, type SpeciesId } from "@/data/configurator";
 import type { UitvoeringSlug } from "@/data/uitvoeringen";
-import { BAR, behind, CUP, CUP_DEEP, GEUL, handle, HANDLES, RAIL, railShape, VLEUGEL, VLEUGEL_ANGLE, VOUW, VOUW_GROOVE, type HandleId } from "@/lib/tekening/handles";
+import { BAR, barPins, behind, CUP, CUP_DEEP, GEUL, GRIP_CLEAR, GRIP_POSITIONS, GRIP_SIZES, handle, HANDLES, RAIL, railShape, VLEUGEL, VLEUGEL_ANGLE, VOUW, VOUW_GROOVE, type GripPos, type GripSize, type HandleId } from "@/lib/tekening/handles";
 
 /**
  * Parametric construction of the slim solid-wood doors, for the drawing tool
@@ -89,6 +89,9 @@ export type TechInput = {
   gripCentre: number;
   /** "eigen" = the grip of the design itself, otherwise one of the standard grips. */
   handle: HandleId;
+  /** Only for the raised standard grips; the position only for the large one. */
+  gripSize: GripSize;
+  gripPos: GripPos;
 };
 
 export type Door = {
@@ -191,21 +194,35 @@ function drawnGrip(nr: string, grip: number, exec: UitvoeringSlug): number {
 /** Jim starts just above the floor, so its centre is much lower. */
 function gripRange(i: TechInput): [number, number] {
   const h = handle(i.handle);
-  if (!h.length) return TECH[i.design] === "15" ? [510, 900] : [700, 1400];
+  if (i.handle === "eigen") return TECH[i.design] === "15" ? [510, 900] : [700, 1400];
   if (h.id === "schaduwregel") return [900, 1200];
   // Within the straight part of the leaf, 20 mm clear at both ends.
-  const [w, l] = leafSize(i), low = i.exec === "taatsdeur" ? TZ : LZ0, round = rounded(i);
-  return [low + 20 + h.length / 2, low + l - (round ? w / 2 : 20) - h.length / 2];
+  const [w, l] = leafSize(i), low = i.exec === "taatsdeur" ? TZ : LZ0, half = (GRIP_SIZES.find((s) => s.id === i.gripSize)?.length ?? 0) / 2;
+  return [low + 20 + half, low + l - (rounded(i) ? w / 2 : 20) - half];
+}
+/** Lower and upper end of a raised standard grip above the floor. */
+export function gripSpan(i: TechInput): Span {
+  const low = i.exec === "taatsdeur" ? TZ : LZ0, a = low + GRIP_CLEAR.low, b = low + leafSize(i)[1] - GRIP_CLEAR.high, mid = Math.round((a + b) / 2);
+  const l = GRIP_SIZES.find((s) => s.id === i.gripSize)?.length;
+  if (l) return [i.gripCentre - l / 2, i.gripCentre + l / 2];
+  if (i.gripSize === "volledig") return [a, b];
+  if (i.gripPos === "onder") return [a, mid];
+  if (i.gripPos === "boven") return [mid, b];
+  const half = Math.round((b - a) / 4);
+  return [mid - half, mid + half];
 }
 const rounded = (i: TechInput) => { const q = divide(i); return isArched({ design: i.design, exec: i.exec, side: q.lights, top: q.topLight ? "boven" : "geen" }); };
 
 /** Standard grips that fit this door. A room divider has none. */
 export function handlesFor(i: TechInput) {
   if (i.exec === "roomdivider") return [];
-  const nr = TECH[i.design], arched = rounded(i);
+  const nr = TECH[i.design];
   return HANDLES.filter(({ id }) =>
-    id === "vouw" ? !arched : id === "geul" ? ["03", "14", "15"].includes(nr) : id === "schaduwregel" ? ["02", "03", "15"].includes(nr) : true);
+    id === "geul" ? ["03", "14", "15"].includes(nr) : id === "schaduwregel" ? ["02", "03", "15"].includes(nr) : true);
 }
+/** Lengths and positions that fit: on a round leaf a grip cannot run to the top. */
+export const sizesFor = (i: TechInput) => GRIP_SIZES.filter((s) => s.id !== "volledig" || !rounded(i));
+export const positionsFor = (i: TechInput) => GRIP_POSITIONS.filter((p) => p.id !== "boven" || !rounded(i));
 /** Choose a grip and put it at its drawn height. */
 export function withHandle(i: TechInput, id: HandleId): TechInput {
   const h = handle(id), slim = techDesign(i.design).slim!, n = { ...i, handle: id };
@@ -213,15 +230,16 @@ export function withHandle(i: TechInput, id: HandleId): TechInput {
   const [lo, hi] = gripRange(n);
   return { ...n, gripCentre: Math.floor(Math.max(lo, Math.min(hi, h.centre + (i.exec === "taatsdeur" ? TZ : LZ0)))) };
 }
-/** The Vouw and the Geul run over the full height, so they have no centre to choose. */
-export const hasCentre = (i: TechInput) => i.handle === "eigen" || !!handle(i.handle).length;
+export const isSized = (i: TechInput) => i.exec !== "roomdivider" && !!handle(i.handle).sized;
+/** A grip that follows the height of the leaf has no centre to choose. */
+export const hasCentre = (i: TechInput) => i.handle === "eigen" || !!handle(i.handle).length || (isSized(i) && (i.gripSize === "klein" || i.gripSize === "middel"));
 
 export function defaults(design: string, exec: UitvoeringSlug): TechInput {
   const d = techDesign(design), slim = d.slim!;
   const e = d.execs && !d.execs.includes(exec) ? d.execs[0] : exec;
   const base: TechInput = {
     design: d.id, exec: e, width: 0, height: 0, wall: 100, side: "rechts", lights: "geen", topLight: false, leafW: 0, leafH: 0, panels: 3, gap: 220,
-    species: slim.species[0], glass: slim.glass[0] ?? "helder", gripCentre: drawnGrip(TECH[d.id], slim.grip[0], e), handle: "eigen",
+    species: slim.species[0], glass: slim.glass[0] ?? "helder", gripCentre: drawnGrip(TECH[d.id], slim.grip[0], e), handle: "eigen", gripSize: "groot", gripPos: "midden",
   };
   if (e === "roomdivider") [base.width, base.height] = slim.size.roomdivider;
   else {
@@ -244,6 +262,8 @@ export function change(prev: TechInput, design: string, exec: UitvoeringSlug): T
   keep("wall", "side");
   if (n.design === prev.design) keep("species", "glass", "gripCentre");
   if (prev.handle !== "eigen" && handlesFor(n).some((h) => h.id === prev.handle)) {
+    if (sizesFor(n).some((s) => s.id === prev.gripSize)) keep("gripSize");
+    if (positionsFor(n).some((s) => s.id === prev.gripPos)) keep("gripPos");
     if (n.design === prev.design && n.exec === prev.exec) keep("handle");
     else Object.assign(n, withHandle(n, prev.handle));
   }
@@ -255,15 +275,16 @@ export function change(prev: TechInput, design: string, exec: UitvoeringSlug): T
 }
 
 /** The chosen values in the page address (?t=…), so a drawing can be reopened or shared. */
-const KEYS = ["design", "exec", "width", "height", "wall", "side", "lights", "topLight", "leafW", "leafH", "panels", "gap", "species", "glass", "gripCentre", "handle"] as const;
+const KEYS = ["design", "exec", "width", "height", "wall", "side", "lights", "topLight", "leafW", "leafH", "panels", "gap", "species", "glass", "gripCentre", "handle", "gripSize", "gripPos"] as const;
 /** Links from the first days (23-12-2026), with one fixed panel next to the door. */
 const OLD_KEYS = ["design", "exec", "width", "height", "wall", "side", "sidePanel", "sidePanelWidth", "panels", "gap", "species", "glass", "gripCentre"] as const;
 export const encodeTech = (i: TechInput) => KEYS.map((k) => String(i[k])).join("~");
 export function decodeTech(v: unknown): TechInput {
   const parts = typeof v === "string" ? v.split("~") : [], first = defaults(TECH_DESIGNS[0].id, "taatsdeur");
   const old = parts.length === OLD_KEYS.length;
-  // Links from before the standard grips (30-12-2026).
-  if (parts.length === KEYS.length - 1) parts.push("eigen");
+  // Links from before the standard grips and from before their lengths (30-12-2026).
+  if (parts.length === KEYS.length - 3) parts.push("eigen");
+  if (parts.length === KEYS.length - 2) parts.push(parts.at(-1) === "vouw" ? "volledig" : "groot", "midden");
   if (parts.length !== KEYS.length && !old) return first;
   const q: Partial<Record<(typeof KEYS)[number] | (typeof OLD_KEYS)[number], string>> = Object.fromEntries((old ? OLD_KEYS : KEYS).map((k, n) => [k, parts[n]]));
   const d = TECH_DESIGNS.find((x) => x.id === (OLD_DESIGNS[q.design ?? ""] ?? q.design)), exec = EXECS.find((e) => e.id === q.exec)?.id;
@@ -276,6 +297,7 @@ export function decodeTech(v: unknown): TechInput {
     leafW: Number(q.leafW ?? 0), leafH: Number(q.leafH ?? 0), panels: Number(q.panels), gap: Number(q.gap),
     species: slim.species.find((x) => x === q.species) ?? n.species, glass: slim.glass.find((x) => x === q.glass) ?? n.glass, gripCentre: Number(q.gripCentre),
     handle: HANDLES.find((h) => h.id === q.handle)?.id ?? "eigen",
+    gripSize: GRIP_SIZES.find((s) => s.id === q.gripSize)?.id ?? n.gripSize, gripPos: GRIP_POSITIONS.find((s) => s.id === q.gripPos)?.id ?? n.gripPos,
   };
   if (q.sidePanel === "true") {
     i.lights = i.side === "links" ? "rechts" : "links";
@@ -319,6 +341,8 @@ export function check(i: TechInput): Partial<Record<keyof TechInput, string>> {
   if (q.topLight && !e.height) range("leafH", q.rangeH);
   if (Object.keys(e).length) return e;
   if (!handlesFor(i).some((h) => h.id === i.handle)) e.handle = "Deze greep past niet op dit deurblad. Kies een andere greep.";
+  else if (isSized(i) && !sizesFor(i).some((s) => s.id === i.gripSize)) e.gripSize = "Op een rond deurblad kan de greep niet tot boven lopen. Kies een andere maat.";
+  else if (isSized(i) && i.gripSize === "groot" && !positionsFor(i).some((s) => s.id === i.gripPos)) e.gripPos = "Op een rond deurblad kan de greep niet tot boven lopen. Kies midden of onder.";
   else if (hasCentre(i)) {
     const [lo, hi] = gripRange(i);
     if (lo > hi) e.handle = "Deze greep is te lang voor dit deurblad. Kies een andere greep.";
@@ -829,13 +853,13 @@ class Builder {
 
   /** One of the standard grips on the leaf with its closing edge at x0. On a pivot door both sides are the same; hinged and sliding doors get a flat cup behind. */
   standard(leaf: string, x0: number) {
-    const { handle: id, gripCentre: mid, exec } = this.i, h = handle(id), both = exec === "taatsdeur";
+    const { handle: id, exec } = this.i, both = exec === "taatsdeur";
     if (id === "eigen" || id === "geul" || id === "schaduwregel") return;
-    const [, z0, , z1] = this.leaves.find((l) => l.id === leaf)!.r, from = h.length ? mid - h.length / 2 : z0 + 5, to = h.length ? mid + h.length / 2 : z1 - 16;
+    const [, z0, , z1] = this.leaves.find((l) => l.id === leaf)!.r, [from, to] = gripSpan(this.i);
     const X = (p: Pt[]) => p.map(([x, y]): Pt => [x0 + x, y]), sides = both ? [(p: Pt[]) => X(p), (p: Pt[]) => X(behind(p))] : [(p: Pt[]) => X(p)];
     for (const [n, side] of sides.entries()) {
       // Front and back pins sit 30 mm apart in height, so they do not meet in the steel tube.
-      const at = BAR.at.map((q) => mid + q + 30 * n);
+      const at = barPins(to - from).map((q) => from + q + 30 * n);
       if (id === "vleugel") {
         this.profile("Beslag", "Hoekprofiel 20 x 15 x 3, aluminium", side(VLEUGEL_ANGLE), from + 10, to - 10, { leaf, mat: "beslag", rho: 2700, hidden: true });
         this.profile("Beslag in hout", "Greep Vleugel", side(VLEUGEL), from, to, { leaf });
@@ -853,7 +877,7 @@ class Builder {
       }
     }
     if (id === "vouw") {
-      const [a, b] = VOUW_GROOVE.x, r: Rect = [x0 + a, z0 + VOUW_GROOVE.end, x0 + b + 1, z1 - VOUW_GROOVE.end];
+      const [a, b] = VOUW_GROOVE.x, r: Rect = [x0 + a, Math.max(z0 + VOUW_GROOVE.end, from + VOUW_GROOVE.inset), x0 + b + 1, Math.min(z1 - VOUW_GROOVE.end, to - VOUW_GROOVE.inset)];
       for (const p of this.parts) if (p.leaf === leaf && p.name.startsWith("Stijl met") && inter(p.r, r)) p.cuts.push({ r, y0: -1, y1: VOUW_GROOVE.depth });
     }
     if (this.nr === "14" || this.nr === "16") return; // their recessed grip works from the back as well
@@ -923,7 +947,7 @@ export function buildDoor(i: TechInput): Door {
   const execName = { draaideur: "draaideur", taatsdeur: "taatsdeur", schuifdeur: "schuifdeur", roomdivider: "roomdivider" }[i.exec];
   d.title = `${design.name}, ${execName}${[VL || VR ? "zijlicht" : "", UP ? "bovenlicht" : ""].filter(Boolean).join(" en ").replace(/^(?=.)/, " met ")}`;
   // Mik loses its strip to the Geul, Jim its own long grip to a standard one.
-  const grip = handle(i.handle), channel = i.handle === "geul", rail = i.handle === "schaduwregel", standard = i.handle !== "eigen";
+  const grip = handle(i.handle), channel = i.handle === "geul", rail = i.handle === "schaduwregel", standard = i.handle !== "eigen", sized = isSized(i), span: Span = sized ? gripSpan(i) : [0, 0];
   const word = nr === "14" && channel ? "glas in één vlak naast een greepstrook" : nr === "15" && standard ? (rail ? "twee ruiten met een liggende greepregel" : "glas in één vlak met een dunne regel") : GLASS_WORD[nr];
   d.sub = nr === "13" ? `Latten van 30 mm met een smalle groef, massief ${wood.name}` : `${(i.exec === "roomdivider" && DIVIDER_WORD[nr]) || word}, ${S} mm zichtbaar ${wood.name}`;
   const weldNotes = [
@@ -934,7 +958,7 @@ export function buildDoor(i: TechInput): Door {
   const own: string[] = [];
   if (nr === "11") own.push("Eén ruit over de volle hoogte. Roeden van 22 mm aan beide zijden op het glas, in lijn.");
   if (nr === "11" || i.species === "wenge") own.push("Wengé: herkomst en legaliteit laten aantonen door de leverancier (EUDR).");
-  own.push(...grip.notes);
+  own.push(...grip.notes(sized ? span[1] - span[0] : 0));
   if (standard && i.exec !== "taatsdeur" && grip.out && nr !== "14" && nr !== "16")
     own.push(nr === "05" ? "Vingerkom achter: twee lijsten die 5 mm achter het blad uitsteken. Bij een schuifdeur blijft 5 mm vrij tot de wand." : "Vlakke vingerkom achter in plaats van de glaslat, binnen de dikte van het blad. Regels en roeden onderbreken de kom.");
   if (nr === "14" && !channel) {
@@ -1185,7 +1209,13 @@ export function buildDoor(i: TechInput): Door {
   // Keep the horizontal section clear of horizontal bars.
   const bars = b.parts.filter((p) => p.dir === "h" && !p.poly && cutsOf(p)).map((p): Span => [p.r[1], p.r[3]]);
   const free = (z: number) => !bars.some(([u, v]) => z > u - 8 && z < v + 8);
-  d.hz = [0, 30, -30, 60, -60, 90, -90].map((o) => d.hz + o).find(free) ?? d.hz;
+  if (sized) {
+    // Cut through the grip, as close to hand height as possible; the round bar at one of its pins, so the fixing shows.
+    const hand = hasCentre(i) ? i.gripCentre : drawnGrip("", handle(i.handle).centre! / 1000, i.exec), [p, q] = [span[0] + 40, span[1] - 40];
+    const spots = i.handle === "rondstaaf" ? barPins(span[1] - span[0]).map((z) => span[0] + z) : Array.from({ length: Math.floor((q - p) / 10) + 1 }, (_, k) => p + 10 * k).concat(Math.max(p, Math.min(q, hand)));
+    spots.sort((u, v) => Math.abs(u - hand) - Math.abs(v - hand));
+    d.hz = spots.find(free) ?? spots[0];
+  } else d.hz = [0, 30, -30, 60, -60, 90, -90].map((o) => d.hz + o).find(free) ?? d.hz;
 
   // Dimension chains follow the visible wood along the section lines.
   const along = (z: number, ok: (p: Part) => boolean = () => true) =>
@@ -1220,7 +1250,11 @@ export function buildDoor(i: TechInput): Door {
   if (standard) {
     const [name] = grip.name.split(",");
     fact("Greep", `${name}, ${grip.size}`);
-    if (i.handle === "vouw") fact("Lengte greep", mm(HB - 21));
+    if (sized) {
+      const pos = GRIP_POSITIONS.find((p) => p.id === i.gripPos)!.name.split(",")[0].toLowerCase();
+      fact("Lengte greep", `${mm(span[1] - span[0])} (${i.gripSize}${i.gripSize === "groot" ? `, ${pos}` : ""})`);
+      fact("Greep boven de vloer", `${nl(span[0])} tot ${mm(span[1])}`);
+    }
   }
   if (i.exec !== "roomdivider" && hasCentre(i)) fact(rail ? "Hart Schaduwregel boven de vloer" : "Hart greep boven de vloer", mm(i.gripCentre));
   if (nr === "05") {
