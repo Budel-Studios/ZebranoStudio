@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { inConfigurator } from "@/data/configurator";
+import { getDesign, inConfigurator } from "@/data/configurator";
 import { isModuleOn } from "@/lib/site";
 import { UitvoeringPicker } from "@/components/uitvoering/uitvoering-picker";
 import { Arrow } from "@/components/ui/arrow";
@@ -8,6 +8,7 @@ import { button } from "@/components/ui/button";
 import { Breadcrumbs, container, DotTitle, Eyebrow } from "@/components/ui/primitives";
 import { company } from "@/data/company";
 import { FINISHES, type GlassDoor } from "@/data/glasdeuren";
+import { PROFILES } from "@/lib/profiel";
 import { cn } from "@/lib/utils";
 
 type Props = {
@@ -32,11 +33,16 @@ export function DesignPage({ door, doors, slug, collection }: Props) {
   const next = doors[(index + 1) % doors.length]!;
   const others = doors.filter((d) => d.slug !== door.slug);
 
+  const profile = door.configurator && inConfigurator(door.configurator) ? getDesign(door.configurator).slim?.profile : undefined;
+
   const specs: Array<[string, string]> = [
     ["Op de foto", door.type],
     ["Glas", door.glass],
     ["Indeling", door.layout],
-    ["Standaard profiel", FINISHES[door.finish].label],
+    ...(profile
+      ? ([["Hout", FINISHES[door.finish].label], ["Profiel rond het glas", PROFILES[profile].name]] as Array<[string, string]>)
+      : ([["Standaard profiel", FINISHES[door.finish].label]] as Array<[string, string]>)),
+    ...(door.grip ? ([["Greep", door.grip]] as Array<[string, string]>) : []),
     ["Afmetingen", "Volledig op maat"],
     ["Montage", "Op aanvraag"],
   ];
@@ -57,6 +63,14 @@ export function DesignPage({ door, doors, slug, collection }: Props) {
           <div className="relative aspect-[4/5] animate-unveil overflow-hidden rounded-sm bg-muted">
             <Image src={door.image.src} alt={door.image.alt} fill priority sizes="(min-width: 1024px) 58vw, 100vw" className="object-cover" />
           </div>
+          {door.detail && (
+            <figure className="mt-5">
+              <div className="relative aspect-[4/5] overflow-hidden rounded-sm bg-muted">
+                <Image src={door.detail.src} alt={door.detail.alt} fill sizes="(min-width: 1024px) 58vw, 100vw" className="object-cover" />
+              </div>
+              <figcaption className="mt-3 max-w-[60ch] text-[0.9375rem] text-muted-foreground">{door.detail.caption}</figcaption>
+            </figure>
+          )}
         </div>
 
         <div className="lg:col-span-5">

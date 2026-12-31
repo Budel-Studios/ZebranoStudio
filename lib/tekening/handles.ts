@@ -41,6 +41,17 @@ export const GRIP_POSITIONS: Array<{ id: GripPos; name: string }> = [
 ];
 /** Free space below and above a grip that runs to the end of the leaf. */
 export const GRIP_CLEAR = { low: 5, high: 16 };
+/** Hand height above the bottom of the leaf. */
+export const GRIP_CENTRE = 1060;
+/** Lower and upper end of a raised grip above the bottom of a leaf of height `h`, in mm. */
+export function leafGrip(h: number, size: GripSize, pos: GripPos, centre = GRIP_CENTRE): P {
+  const a = GRIP_CLEAR.low, b = h - GRIP_CLEAR.high, mid = Math.round((a + b) / 2), l = GRIP_SIZES.find((s) => s.id === size)?.length;
+  if (l) return [centre - l / 2, centre + l / 2];
+  if (size === "volledig") return [a, b];
+  if (pos === "onder") return [a, mid];
+  const half = Math.round((b - a) / 4);
+  return [mid - half, mid + half];
+}
 /** Number of fixings over length l, at most `step` apart. */
 const fixings = (l: number, step: number) => Math.max(2, Math.ceil((l - 100) / step) + 1);
 const COUNT = ["nul", "een", "twee", "drie", "vier", "vijf", "zes", "zeven", "acht", "negen", "tien", "elf", "twaalf"];
@@ -55,11 +66,11 @@ const TEST = "Sterkte van de greep niet nagerekend: maak eerst een proefstuk van
 export const HANDLES: Handle[] = [
   { id: "eigen", name: "Zoals getekend", size: "", out: 40, notes: () => [] },
   {
-    id: "vleugel", name: "Vleugel, zwevende lat", size: "47 x 44 mm", sized: true, centre: 1060, out: 44,
+    id: "vleugel", name: "Vleugel, zwevende lat", size: "47 x 44 mm", sized: true, centre: GRIP_CENTRE, out: 44,
     notes: (l) => [`Greep Vleugel: hoekprofiel met ${count(fixings(l, 275))} bouten M5 in blindklinkmoeren in de stalen koker. Moeren plaatsen vóór de assemblage. Greep vanaf de glaskant vastschroeven. Bij een taatsdeur de moeren voor en achter 40 mm in hoogte verspringen.`, TEST],
   },
   {
-    id: "vouw", name: "Vouw, gevouwen rand", size: "40 x 32 mm", sized: true, centre: 1060, out: 32,
+    id: "vouw", name: "Vouw, gevouwen rand", size: "40 x 32 mm", sized: true, centre: GRIP_CENTRE, out: 32,
     notes: (l) => [`Greep Vouw: hangt met ${count(fixings(l, 440))} ingelaten sleutelgatplaatjes aan schroeven in de stalen koker, niet lijmen. Groef in de sluitstijl vóór de assemblage frezen.`, TEST],
   },
   {
@@ -67,7 +78,7 @@ export const HANDLES: Handle[] = [
     notes: () => ["Greep Geul: kern in de sponning van de sluitstijl, voorste greeplat op de kern gelijmd. Achterste greeplat geschroefd: die houdt ook het glas.", TEST],
   },
   {
-    id: "rondstaaf", name: "Rondstaaf, ronde greep", size: "rond 28 mm", sized: true, centre: 1060, out: 65,
+    id: "rondstaaf", name: "Rondstaaf, ronde greep", size: "rond 28 mm", sized: true, centre: GRIP_CENTRE, out: 65,
     notes: (l) => [`Greep Rondstaaf: ${count(barPins(l).length)} pennen van 12 mm met M6 in blindklinkmoeren in de stalen koker. Moeren plaatsen vóór de assemblage. Bij een taatsdeur zitten de pennen achter 30 mm hoger dan voor.`, TEST],
   },
   {

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import {
-  archRing, byId, fitPhoto, getDesign, getPhotoRoom, GLASS, isArched, layout, lightRegions, METALS, ROOMS, RULES, SHEENS, SLIM_DIVIDER,
+  archRing, byId, fitPhoto, getDesign, getPhotoRoom, GLASS, isArched, isStandardGrip, layout, lightRegions, METALS, ROOMS, RULES, SHEENS, SLIM_DIVIDER,
   type ConfigState, type GlassId, type PhotoRoom, type Region, type Room,
 } from "@/data/configurator";
 import {
@@ -9,6 +9,8 @@ import {
 } from "@/components/configurator/textures";
 import { FinishMaterials } from "@/components/configurator/finish-materials";
 import { getFinish } from "@/data/finishes";
+import { faceOf, type Hole, holeOutline, holesBetween, type ProfileId, PROFILES } from "@/lib/profiel";
+import { BAR, barPins, leafGrip, VLEUGEL, VLEUGEL_ANGLE, VOUW, VOUW_GROOVE } from "@/lib/tekening/handles";
 
 /**
  * The 3D view of the configurator (three.js). Framework-free: the React
@@ -431,13 +433,15 @@ export class ConfiguratorScene {
   /** One leaf: x 0..w, y 0..h, centred on z = 0, handle on the right. */
   private leaf(w: number, h: number, opts: { uo?: number; handle?: boolean; regions?: Region[] } = {}) {
     const d = getDesign(this.s!.design), T = d.leafT, g = new THREE.Group();
-    for (const r of opts.regions ?? d.regions(w, h, this.s!.exec, isArched(this.s!))) {
+    const all = opts.regions ?? d.regions(w, h, this.s!.exec, isArched(this.s!)), moulded = d.slim?.profile ? this.moulding(g, all, w, h, d.slim.profile, opts.handle !== false, opts.uo ?? 0) : null;
+    for (const r of all) {
+      if (moulded?.has(r)) continue;
       const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
       if (r.k === "wood" && r.path) g.add(this.extrude(r.path, r.t ?? T, this.wood(), 0, r.turn));
       else if (r.k === "wood") g.add(this.box(r.w, r.h, r.t ?? T, this.wood(r.rail), cx, cy, 0, [cx - w / 2 + (opts.uo ?? 0), cy - h / 2]));
       else if (r.k === "metal") g.add(this.box(r.w, r.h, T, this.metal(), cx, cy, 0, null));
       else if (r.k === "inlay") g.add(this.box(r.w, r.h, T + 0.002, this.metal(), cx, cy, 0, null));
-      else if (r.k === "rod") g.add(this.cyl(r.w / 2, r.w / 2, r.h, this.wood(), cx, cy, T / 2 - 0.003 - r.w / 2, 24));
+      else if (r.k === "rod") g.add(this.cyl(r.w / 2, r.w / 2, r.h + (d.slim?.profile ? 0.02 : 0), this.wood(), cx, cy, T / 2 - 0.003 - r.w / 2, 24)); // the ends follow the moulding
       else {
         const own = !d.slim?.mixed || this.s!.glass === "mix";
         const gm = this.glass(own ? r.glass : undefined, own && r.across), z = d.slim ? T / 2 - d.slim.glassY : 0;
@@ -456,9 +460,127 @@ export class ConfiguratorScene {
     return g;
   }
 
+  /**
+   * The frame of a leaf with its moulded edge around the glass (lib/profiel.ts):
+   * flat faces that stop at the moulding, and the moulding itself, mitred in the
+   * corners. Returns the regions it has drawn.
+   */
+  private moulding(g: THREE.Group, regions: Region[], w: number, h: number, id: ProfileId, handled: boolean, uo: number): Set<Region> {
+    const s = this.s!, T = 0.054, prof = PROFILES[id], t = prof.width;
+    const frame = regions.filter((r) => r.k === "wood" && !r.t && !r.loose), round = frame.some((r) => r.path);
+    const mm = (r: Region): [number, number, number, number] => [r.x * 1000, r.y * 1000, (r.x + r.w) * 1000, (r.y + r.h) * 1000];
+    const glass = regions.find((r) => r.k === "glass" && r.path);
+    const holes: Hole[] = round && glass ? [{ r: mm(glass), arch: true }] : holesBetween(frame.map(mm));
+    // Where the Vouw sits, its finger groove replaces the moulding of the closing stile.
+    const edge = w * 1000, side = edge - 42, span = handled && s.handle === "vouw" && isStandardGrip(s) ? leafGrip(h * 1000, s.gripSize, s.gripPos) : null;
+    const flat: [number, number] | null = span && [Math.max(VOUW_GROOVE.end, span[0] + VOUW_GROOVE.inset), Math.min(h * 1000 - VOUW_GROOVE.end, span[1] - VOUW_GROOVE.inset)];
+    for (const r of frame) {
+      if (r.path) {
+        // Curved pieces: every point on the inner arc moves outwards with the moulding.
+        const { r: [a, , c, e] } = holes[0], q = (c - a) / 2, cx = (a + c) / 2, cy = e - q;
+        const path = r.path.map(([x, y]): [number, number] => {
+          const dx = x * 1000 - cx, dy = y * 1000 - cy, l = Math.hypot(dx, dy);
+          return Math.abs(l - q) < 0.5 ? [(cx + (dx * (q + t)) / l) / 1000, (cy + (dy * (q + t)) / l) / 1000] : [x, y];
+        });
+        g.add(this.extrude(path, T, this.wood(), 0, r.turn));
+        continue;
+      }
+      const stile = Math.abs(r.x + r.w - w) < 1e-6 && !r.rail, face = faceOf(mm(r), r.rail ? "h" : "v", holes, t, stile && flat ? { z: flat, w: 14 } : undefined);
+      const m = this.extrude(face.map(([x, y]): [number, number] => [x / 1000, y / 1000]), T, this.wood(r.rail), 0), uv = m.geometry.attributes.uv as THREE.BufferAttribute;
+      for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) + uo);
+      g.add(m);
+    }
+    if (flat) {
+      // Bottom of the groove; the back has the same groove on a pivot door only.
+      const back = s.exec === "taatsdeur" ? VOUW_GROOVE.depth : 0, deep = 54 - VOUW_GROOVE.depth - back;
+      g.add(this.box(0.014, (flat[1] - flat[0]) / 1000, deep / 1000, this.wood(), (side + 7) / 1000, (flat[0] + flat[1]) / 2000, (back - VOUW_GROOVE.depth) / 2000, [uo, 0]));
+    }
+    // Front, inside and back of the moulding, as (t, depth).
+    const line: Array<[number, number]> = [...[...prof.front].reverse(), ...prof.back.map(([q, y]): [number, number] => [q, 54 - y])];
+    const pos: number[] = [], uvs: number[] = [], normals: number[] = [];
+    const tri = (...p: Array<[THREE.Vector3, THREE.Vector3, number, number]>) => {
+      const [a, b, c] = p.map((q) => q[0]);
+      if (b.clone().sub(a).cross(c.clone().sub(a)).dot(p[0][1]) < 0) p.reverse();
+      for (const [v, n, u, w] of p) { pos.push(v.x, v.y, v.z); normals.push(n.x, n.y, n.z); uvs.push(u, w); }
+    };
+    for (const hole of holes) {
+      const rings = line.map(([q]) => holeOutline(hole, q)), n = rings[0].length;
+      let run = 0;
+      for (let i = 0; i < n; i++) {
+        const j = (i + 1) % n, inner = rings[line.findIndex(([q]) => q === 0)], [ax, ay] = inner[i], [bx, by] = inner[j], len = Math.hypot(bx - ax, by - ay);
+        if (len < 0.01) continue;
+        const ux = (bx - ax) / len, uy = (by - ay) / len;
+        const closing = flat && Math.abs(ax - side) < 0.5 && Math.abs(bx - side) < 0.5;
+        // Pieces along this side: whole, or below and above the groove of the Vouw.
+        const pieces: Array<[number | null, number | null]> = closing ? [[null, flat![0]], [flat![1], null]] : [[null, null]];
+        for (const [from, to] of pieces) {
+          const end = (k: number, first: boolean) => { const [x, y] = first ? rings[k][i] : rings[k][j], cut = first ? from : to; return new THREE.Vector3(x / 1000, (cut ?? y) / 1000, (27 - line[k][1]) / 1000); };
+          // Normal of each stretch of the profile: out of the wood, towards the glass or the viewer.
+          const facet = (k: number) => { const [q0, y0] = line[k], [q1, y1] = line[k + 1], l = Math.hypot(q1 - q0, y1 - y0) || 1, a = (y1 - y0) / l, b = -(q1 - q0) / l; return new THREE.Vector3(-uy * a, ux * a, b); };
+          const along = (v: THREE.Vector3) => v.x * ux + v.y * uy + run;
+          let across = 0;
+          for (let k = 0; k + 1 < line.length; k++) {
+            const f = facet(k), smooth = prof.round && k !== prof.front.length - 1;
+            const n0 = smooth && k > 0 && k !== prof.front.length ? f.clone().add(facet(k - 1)).normalize() : f, n1 = smooth && k + 2 < line.length && k + 1 !== prof.front.length - 1 ? f.clone().add(facet(k + 1)).normalize() : f;
+            const [a, b, c, e] = [end(k, true), end(k, false), end(k + 1, true), end(k + 1, false)], next = across + Math.hypot(line[k + 1][0] - line[k][0], line[k + 1][1] - line[k][1]) / 1000;
+            tri([a, n0, across, along(a)], [c, n1, next, along(c)], [b, n0, across, along(b)], [b, n0, across, along(b)], [c, n1, next, along(c)], [e, n1, next, along(e)]);
+            across = next;
+          }
+          for (const first of [true, false]) {
+            if ((first ? from : to) === null) continue;
+            const c = line.map((_, k) => end(k, first)), up = new THREE.Vector3(0, first ? -uy : uy, 0);
+            for (let k = 1; k + 1 < c.length; k++) { const list = [c[0], c[k], c[k + 1]]; tri(...list.map((v): [THREE.Vector3, THREE.Vector3, number, number] => [v, up, v.x, v.z])); }
+          }
+        }
+        run += len / 1000;
+      }
+    }
+    const geo = this.track(new THREE.BufferGeometry());
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute("normal", new THREE.Float32BufferAttribute(normals, 3));
+    geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+    const mesh = new THREE.Mesh(geo, this.wood());
+    mesh.castShadow = mesh.receiveShadow = true;
+    g.add(mesh);
+    return new Set(frame);
+  }
+
+  /** Upright bar from its cross-section in metres (x, depth towards the viewer), from y0 to y1. */
+  private prism(shape: Array<[number, number]>, y0: number, y1: number, m: THREE.Material) {
+    const g = this.track(new THREE.ExtrudeGeometry(new THREE.Shape(shape.map(([x, z]) => new THREE.Vector2(x, -z))), { depth: y1 - y0, bevelEnabled: false }));
+    g.rotateX(-Math.PI / 2);
+    const p = g.attributes.position, uv = g.attributes.uv as THREE.BufferAttribute;
+    for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) + p.getZ(i), p.getY(i));
+    const mesh = new THREE.Mesh(g, m);
+    mesh.position.y = y0;
+    mesh.castShadow = mesh.receiveShadow = true;
+    return mesh;
+  }
+
+  /** The standard wooden grips, with the same shapes as the drawings. A hinged or sliding door has a flat cup behind, so nothing stands out there. */
+  private standardGrip(g: THREE.Group, w: number, h: number) {
+    const s = this.s!, [a, b] = leafGrip(h * 1000, s.gripSize, s.gripPos).map((v) => v / 1000), wood = this.wood();
+    for (const back of s.exec === "taatsdeur" ? [false, true] : [false]) {
+      const at = ([x, y]: [number, number]): [number, number] => [w - x / 1000, ((back ? -1 : 1) * (27 - y)) / 1000];
+      if (s.handle !== "rondstaaf") {
+        if (s.handle === "vleugel") g.add(this.prism(VLEUGEL_ANGLE.map(at), a + 0.01, b - 0.01, this.plain("#3a332c", 0.5, 0.6)));
+        g.add(this.prism((s.handle === "vleugel" ? VLEUGEL : VOUW).map(at), a, b, wood));
+        continue;
+      }
+      const [x, z] = at([BAR.x, BAR.y]);
+      g.add(this.cyl(BAR.r / 1000, BAR.r / 1000, b - a, wood, x, (a + b) / 2, z, 40));
+      for (const q of barPins((b - a) * 1000)) {
+        const pin = this.cyl(BAR.spacer / 1000, BAR.spacer / 1000, 0.045, wood, x, a + (q + (back ? 30 : 0)) / 1000, (back ? -1 : 1) * 0.0475, 24);
+        pin.rotation.x = Math.PI / 2;
+        g.add(pin);
+      }
+    }
+  }
+
   private handle(g: THREE.Group, w: number, h: number, T: number) {
     const s = this.s!, d = getDesign(s.design), M = this.metal();
     const hy = Math.min(1.05, h * 0.45), hx = w - (d.hasWood ? 0.075 : 0.065);
+    if (isStandardGrip(s)) { this.standardGrip(g, w, h); return; }
     if (s.handle === "greepvlak") return; // part of the leaf itself, see regions()
     if (s.handle === "houtgreep") {
       // Solid wood grip on the 42 mm stile, with a finger groove towards the glass.

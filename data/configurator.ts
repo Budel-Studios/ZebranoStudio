@@ -1,6 +1,9 @@
 import { finishLabel, finishOn, getFinish, type FinishMaterial } from "@/data/finishes";
 import { getSteelDoor } from "@/data/staaldeuren";
 import type { UitvoeringSlug } from "@/data/uitvoeringen";
+import type { ProfileId } from "@/lib/profiel";
+import { PROFILES } from "@/lib/profiel";
+import { GRIP_SIZES, leafGrip, type GripPos, type GripSize } from "@/lib/tekening/handles";
 
 /**
  * Door configurator (/configurator) — every choice, rule and room in one place.
@@ -40,6 +43,8 @@ export type Region = {
   across?: boolean;
   /** Thickness in metres when it differs from the leaf (glazing bars, a rail set back between slats). */
   t?: number;
+  /** Full depth, but set between the parts of the frame: the moulding around the opening runs behind it. */
+  loose?: boolean;
   /** Outline when the part is not a rectangle, in the same coordinates; x, y, w and h are then its bounds. */
   path?: Array<[number, number]>;
   /** Direction of the grain of a shaped part, in degrees from vertical. */
@@ -80,6 +85,10 @@ export type Design = {
     sidePanel?: boolean;
     /** Drawn with a side light of this width (mm): the door starts with one. */
     sideLight?: number;
+    /** Moulded edge of the wood around the glass, see lib/profiel.ts. */
+    profile?: ProfileId;
+    /** Standard grip this design starts with; without one it keeps the grip it is drawn with. */
+    startGrip?: { handle: HandleId; gripSize: GripSize };
     /** The grip runs over its full length, however low it starts. */
     longGrip?: boolean;
     /** Depth of the glass, behind the front face, in metres. */
@@ -118,9 +127,12 @@ const slimPane = (w: number, h: number, rail: number): Region[] => [
   ...slimFrame(w, h, rail), { k: "glass", x: STILE, y: rail, w: w - 2 * STILE, h: h - 2 * rail },
 ];
 
+/** Bars on both sides of the glass lie level with the lower edge of the moulding. */
+const BAR_T = 0.03;
+
 /** Lucas: three by four panes, bars of 22 mm on both sides of one sheet of glass. */
 function gridBars(w: number, h: number, rail: number, cols = 3, rows = 4): Region[] {
-  const b = 0.022, t = 0.048, iw = w - 2 * STILE, ih = h - 2 * rail, out: Region[] = [];
+  const b = 0.022, t = BAR_T, iw = w - 2 * STILE, ih = h - 2 * rail, out: Region[] = [];
   const xs = Array.from({ length: cols - 1 }, (_, i) => STILE + (iw * (i + 1)) / cols);
   for (const x of xs) out.push({ k: "wood", x: x - b / 2, y: rail, w: b, h: ih, t });
   const cut = [STILE, ...xs.flatMap((x) => [x - b / 2, x + b / 2]), w - STILE];
@@ -207,8 +219,8 @@ function mikRegions(w: number, h: number, exec?: UitvoeringSlug): Region[] {
     { k: "wood", x: m, y: rail, w: STILE, h: h - 2 * rail },
     { k: "wood", x, y: rail, w: strip, h: ribbed, t: 0.03 },
     ...ribs,
-    { k: "wood", x, y: y1, w: strip, h: bar, rail: true },
-    ...(grip ? [{ k: "wood", x, y: y1 + bar, w: strip, h: grip, t: 0.022 }, { k: "wood", x, y: top - bar, w: strip, h: bar, rail: true }] as Region[] : []),
+    { k: "wood", x, y: y1, w: strip, h: bar, rail: true, loose: true },
+    ...(grip ? [{ k: "wood", x, y: y1 + bar, w: strip, h: grip, t: 0.022 }, { k: "wood", x, y: top - bar, w: strip, h: bar, rail: true, loose: true }] as Region[] : []),
     { k: "glass", x: STILE, y: rail, w: m - STILE, h: h - 2 * rail },
     { k: "glass", x, y: top, w: strip, h: h - rail - top },
   ];
@@ -217,7 +229,7 @@ function mikRegions(w: number, h: number, exec?: UitvoeringSlug): Region[] {
 /** Jim: one pane of ribbed glass with a thin rail of 22 mm on both sides of it. */
 const thinRailRegions = (w: number, h: number, exec?: UitvoeringSlug): Region[] => [
   ...slimPane(w, h, slimRail(exec)),
-  { k: "wood", x: STILE, y: Math.min(0.87, h * 0.4), w: w - 2 * STILE, h: 0.022, rail: true, t: 0.048 },
+  { k: "wood", x: STILE, y: Math.min(0.87, h * 0.4), w: w - 2 * STILE, h: 0.022, rail: true },
 ];
 
 /** Jesse: a strip of 160 mm on the hinge side, two rails and a recessed grip in between on the other side. */
@@ -229,7 +241,7 @@ function stripRegions(w: number, h: number, exec?: UitvoeringSlug): Region[] {
     { k: "wood", x: m, y: rail, w: STILE, h: h - 2 * rail },
     { k: "wood", x, y: a1, w: r - x, h: bar, rail: true },
     { k: "wood", x, y: a2, w: r - x, h: bar, rail: true },
-    ...(grip ? [{ k: "wood", x: r - grip, y: y1, w: post, h: mid }, { k: "wood", x: r - grip + post, y: y1, w: grip - post, h: mid, t: 0.022 }] as Region[] : []),
+    ...(grip ? [{ k: "wood", x: r - grip, y: y1, w: post, h: mid, loose: true }, { k: "wood", x: r - grip + post, y: y1, w: grip - post, h: mid, t: 0.022 }] as Region[] : []),
     { k: "glass", x: STILE, y: rail, w: strip, h: h - 2 * rail },
     { k: "glass", x, y: rail, w: r - x, h: a1 - rail },
     { k: "glass", x, y: y1, w: r - grip - x, h: mid },
@@ -255,7 +267,7 @@ export const archRing = (cx: number, cy: number, inner: number, outer: number): 
 
 /** Merle: a round top and six panes. The leaf is round itself, or straight with the arch in two solid corner pieces. */
 function merleRegions(w: number, h: number, exec?: UitvoeringSlug, arched = false): Region[] {
-  const rail = slimRail(exec), b = 0.022, t = 0.048, m = w / 2, top = arched ? h - STILE : h - rail, r = m - STILE, spring = top - r;
+  const rail = slimRail(exec), b = 0.022, t = BAR_T, m = w / 2, top = arched ? h - STILE : h - rail, r = m - STILE, spring = top - r;
   const bar = (x: number, y: number, bw: number, bh: number, flat: boolean): Region => ({ k: "wood", x, y, w: bw, h: bh, rail: flat, t });
   const frame: Region[] = arched
     ? [
@@ -276,7 +288,7 @@ function merleRegions(w: number, h: number, exec?: UitvoeringSlug, arched = fals
 }
 /** Next to Merle: panes at the same heights; above it: the upright bar runs on. */
 function merleLight(kind: "zij" | "boven", w: number, h: number, exec?: UitvoeringSlug): Region[] {
-  const rail = kind === "zij" ? slimRail(exec) : STILE, b = 0.022, t = 0.048;
+  const rail = kind === "zij" ? slimRail(exec) : STILE, b = 0.022, t = BAR_T;
   return [
     ...slimPane(w, h, rail),
     ...(kind === "zij"
@@ -304,7 +316,7 @@ export const DESIGNS: Design[] = [
       return [...slimFrame(w, h, rail), { k: "glass", x: STILE, y: rail, w: w - 2 * STILE, h: h - 2 * rail }];
     },
     prijs: null,
-    slim: { glass: ["ribbel", "helder", "satijn", "grijs", "brons"], size: SLIM_SIZE, glassY: 0.024, grip: [1.06, 0.36], frame: 0.03, species: ["noten", "eik"] },
+    slim: { profile: "dagkant", startGrip: { handle: "vleugel", gripSize: "groot" }, glass: ["ribbel", "helder", "satijn", "grijs", "brons"], size: SLIM_SIZE, glassY: 0.024, grip: [1.06, 0.36], frame: 0.03, species: ["noten", "eik"] },
   },
   {
     id: "walnoot-02",
@@ -331,7 +343,7 @@ export const DESIGNS: Design[] = [
       return kind === "zij" ? this.regions(w, h, exec) : slimPane(w, h, STILE);
     },
     prijs: null,
-    slim: { glass: ["blokjes", "ribbel", "satijn", "helder"], size: SLIM_SIZE, glassY: 0.024, grip: [1.06, 0.36], frame: 0.03, species: ["noten", "eik"] },
+    slim: { profile: "dagkant", startGrip: { handle: "vleugel", gripSize: "middel" }, glass: ["blokjes", "ribbel", "satijn", "helder"], size: SLIM_SIZE, glassY: 0.024, grip: [1.06, 0.36], frame: 0.03, species: ["noten", "eik"] },
   },
   {
     id: "walnoot-05",
@@ -350,7 +362,7 @@ export const DESIGNS: Design[] = [
       return [...slimFrame(w, h, rail), { k: "glass", x: STILE, y: rail, w: iw, h: h - 2 * rail }, ...rods];
     },
     prijs: null,
-    slim: { glass: ["ribbel", "satijn", "helder", "grijs", "brons"], size: SLIM_SIZE, sidePanel: true, glassY: 0.0375, grip: [1.05, 0.7], frame: 0.03, species: ["noten", "eik"] },
+    slim: { profile: "kussen", startGrip: { handle: "rondstaaf", gripSize: "groot" }, glass: ["ribbel", "satijn", "helder", "grijs", "brons"], size: SLIM_SIZE, sidePanel: true, glassY: 0.0375, grip: [1.05, 0.7], frame: 0.03, species: ["noten", "eik"] },
   },
   {
     id: "massief-11",
@@ -371,7 +383,7 @@ export const DESIGNS: Design[] = [
       return [...slimPane(w, h, rail), ...gridBars(w, h, rail, Math.max(1, Math.round((w - 2 * STILE) / 0.29)), kind === "zij" ? 4 : Math.max(1, Math.round(h / 0.6)))];
     },
     prijs: null,
-    slim: { glass: ["rook", "grijs", "brons", "helder"], size: SLIM_SIZE, glassY: 0.027, grip: [1.06, 0.36], frame: 0.03, species: ["wenge", "eik"] },
+    slim: { profile: "dagkant", startGrip: { handle: "vleugel", gripSize: "middel" }, glass: ["rook", "grijs", "brons", "helder"], size: SLIM_SIZE, glassY: 0.027, grip: [1.06, 0.36], frame: 0.03, species: ["wenge", "eik"] },
   },
   {
     id: "massief-12",
@@ -388,7 +400,7 @@ export const DESIGNS: Design[] = [
     },
     light: (kind, w, h, exec) => paneLight(kind, w, h, kind === "zij" ? slimRail(exec) : STILE),
     prijs: null,
-    slim: { glass: ["mix", "ribbel", "satijn", "helder"], size: SLIM_SIZE, glassY: 0.024, grip: [1.06, 0.36], frame: 0.03, mixed: true, species: ["eik"] },
+    slim: { profile: "dagkant", startGrip: { handle: "vouw", gripSize: "volledig" }, glass: ["mix", "ribbel", "satijn", "helder"], size: SLIM_SIZE, glassY: 0.024, grip: [1.06, 0.36], frame: 0.03, mixed: true, species: ["eik"] },
   },
   {
     id: "massief-13",
@@ -417,7 +429,7 @@ export const DESIGNS: Design[] = [
     regions: (w, h, exec) => mikRegions(w, h, exec),
     light: (kind, w, h, exec) => slimPane(w, h, kind === "zij" ? slimRail(exec) : STILE),
     prijs: null,
-    slim: { glass: ["ribbel", "satijn", "rook", "helder"], size: { draaideur: [1000, 2500], taatsdeur: [1000, 2500], schuifdeur: [955, 2475], roomdivider: [2240, 2600] }, glassY: 0.027, grip: [1, 0.25], frame: 0.03, species: ["noten", "eik"] },
+    slim: { profile: "dagkant", glass: ["ribbel", "satijn", "rook", "helder"], size: { draaideur: [1000, 2500], taatsdeur: [1000, 2500], schuifdeur: [955, 2475], roomdivider: [2240, 2600] }, glassY: 0.027, grip: [1, 0.25], frame: 0.03, species: ["noten", "eik"] },
   },
   {
     // Designs 15 and 16 (23-12-2026): after two photos the owner sent of other makers' doors, worked out in our own construction.
@@ -432,7 +444,7 @@ export const DESIGNS: Design[] = [
     regions: thinRailRegions,
     light: (kind, w, h, exec) => slimPane(w, h, kind === "zij" ? slimRail(exec) : STILE),
     prijs: null,
-    slim: { glass: ["ribbel", "satijn", "helder", "grijs", "brons"], size: SLIM_SIZE, sideLight: 400, glassY: 0.027, grip: [0.506, 0.988], longGrip: true, frame: 0.03, species: ["noten", "eik"] },
+    slim: { profile: "dagkant", glass: ["ribbel", "satijn", "helder", "grijs", "brons"], size: SLIM_SIZE, sideLight: 400, glassY: 0.027, grip: [0.506, 0.988], longGrip: true, frame: 0.03, species: ["noten", "eik"] },
   },
   {
     id: "massief-16",
@@ -446,7 +458,7 @@ export const DESIGNS: Design[] = [
     regions: stripRegions,
     light: (kind, w, h, exec) => slimPane(w, h, kind === "zij" ? slimRail(exec) : STILE),
     prijs: null,
-    slim: { glass: ["ribbel", "satijn", "helder", "grijs", "brons"], size: SLIM_SIZE, glassY: 0.024, grip: [0.86, 0.21], frame: 0.03, species: ["noten", "eik"] },
+    slim: { profile: "dagkant", glass: ["ribbel", "satijn", "helder", "grijs", "brons"], size: SLIM_SIZE, glassY: 0.024, grip: [0.86, 0.21], frame: 0.03, species: ["noten", "eik"] },
   },
   {
     // Design 19 (23-12-2026): the arched door of the Staalcollectie, in solid wengé (Robbert).
@@ -464,7 +476,7 @@ export const DESIGNS: Design[] = [
     start: "draaideur",
     execNote: "Als draaideur is Merle zelf rond, met een rond kozijn. Als taatsdeur, schuifdeur of roomdivider, en met een zijlicht of bovenlicht, zit de boog in een recht deurblad.",
     prijs: null,
-    slim: { glass: ["helder", "rook", "grijs", "brons", "satijn"], size: SLIM_SIZE, glassY: 0.027, grip: [1.06, 0.36], frame: 0.03, species: ["wenge", "eik"] },
+    slim: { profile: "dagkant", startGrip: { handle: "rondstaaf", gripSize: "middel" }, glass: ["helder", "rook", "grijs", "brons", "satijn"], size: SLIM_SIZE, glassY: 0.027, grip: [1.06, 0.36], frame: 0.03, species: ["wenge", "eik"] },
   },
   {
     id: "lijn",
@@ -626,14 +638,27 @@ export const GLASS: Array<Option<GlassId> & { c: string; o: number; r: number; b
   { id: "mix", name: "Gemengd glas", sub: "Ribbel, blokjes en helder", c: "#e4ebe7", o: 0.5, r: 0.25, bump: "glas", prijs: null },
 ];
 
-export type HandleId = "houtgreep" | "greepvlak" | "greeplijst" | "knop" | "ingefreesd" | "komgreep";
+export type HandleId = "vleugel" | "rondstaaf" | "vouw" | "houtgreep" | "greepvlak" | "greeplijst" | "knop" | "ingefreesd" | "komgreep";
 export const HANDLES: Array<Option<HandleId> & { exec: UitvoeringSlug[] }> = [
+  // The standard grips of the solid designs (Robbert, 30-12-2026), in four sizes; shapes in lib/tekening/handles.ts.
+  { id: "vleugel", name: "Vleugel", sub: "Een lat die vrij voor de deur zweeft", exec: ["draaideur", "taatsdeur", "schuifdeur"] },
+  { id: "rondstaaf", name: "Rondstaaf", sub: "Een ronde greep van 28 mm", exec: ["draaideur", "taatsdeur", "schuifdeur"] },
+  { id: "vouw", name: "Vouw", sub: "Een rand die uit de deur gevouwen lijkt", exec: ["draaideur", "taatsdeur", "schuifdeur"] },
   { id: "houtgreep", name: "Houten greep", sub: "Massief, in het hout van de deur", exec: ["draaideur", "taatsdeur", "schuifdeur", "roomdivider"] },
   { id: "greepvlak", name: "Ingelaten greepvlak", sub: "Verdiept in het hout, aan beide kanten", exec: ["draaideur", "taatsdeur", "schuifdeur", "roomdivider"] },
   { id: "greeplijst", name: "Greeplijst", sub: "Lange verticale greep", exec: ["draaideur", "taatsdeur", "schuifdeur", "roomdivider"] },
   { id: "knop", name: "Ronde knop", sub: "Klein en rustig", exec: ["draaideur", "taatsdeur", "roomdivider"] },
   { id: "ingefreesd", name: "Ingefreesde greep", sub: "Geen zichtbaar beslag", exec: ["draaideur", "taatsdeur", "schuifdeur", "roomdivider"] },
   { id: "komgreep", name: "Komgreep", sub: "Vlak in het blad", exec: ["schuifdeur"] },
+];
+
+export const STANDARD_GRIPS: HandleId[] = ["vleugel", "rondstaaf", "vouw"];
+export const GRIP_SIZE_OPTIONS: Option<GripSize>[] = [
+  { id: "klein", name: "Klein", sub: "300 mm" }, { id: "middel", name: "Middel", sub: "600 mm" },
+  { id: "groot", name: "Groot", sub: "Halve deurhoogte" }, { id: "volledig", name: "Volledig", sub: "Van onder tot boven" },
+];
+export const GRIP_POS_OPTIONS: Option<GripPos>[] = [
+  { id: "midden", name: "In het midden" }, { id: "onder", name: "Onder", sub: "Van het midden tot onderaan" },
 ];
 
 export type MetalId = "zwart" | "brons" | "antraciet" | "champagne" | "rvs";
@@ -790,6 +815,9 @@ export type ConfigState = {
   relief: ReliefId;
   glass: GlassId;
   handle: HandleId;
+  /** Only for the standard grips; the position only for the large one. */
+  gripSize: GripSize;
+  gripPos: GripPos;
   metal: MetalId;
   frame: FrameId;
   /** Side light(s) next to the door and a top light above it, in the style of the door. */
@@ -803,7 +831,7 @@ export type ConfigState = {
 export const DEFAULT_STATE: ConfigState = {
   step: "ontwerp", room: "beton", design: "walnoot-03", exec: "taatsdeur", hinge: "links", pivot: "links",
   slide: "links", mount: "op", panels: 3, dDoor: "geen", dPos: "midden", width: 942, height: 2334, species: "noten",
-  finish: "naturel", sheen: "mat", pattern: "recht", grain: "v", relief: "geen", glass: "ribbel", handle: "houtgreep",
+  finish: "naturel", sheen: "mat", pattern: "recht", grain: "v", relief: "geen", glass: "ribbel", handle: "vleugel", gripSize: "groot", gripPos: "midden",
   metal: "zwart", frame: "geen", side: "geen", top: "geen", leafW: 0, leafH: 0,
 };
 
@@ -850,11 +878,12 @@ export function drawnLight(s: ConfigState): Partial<ConfigState> {
   return { side: freeSide(s), leafW: s.exec === "schuifdeur" ? slim.size.schuifdeur[0] - allowance(s)[0] : slim.size[s.exec][0] };
 }
 
-/** What a design brings along when it is chosen: its own wood and glass. */
+/** What a design brings along when it is chosen: its own wood, glass and grip. */
 export function designDefaults(id: string): Partial<ConfigState> {
   const { slim } = getDesign(id);
   if (!slim) return { species: "eik", glass: "helder" };
-  return { species: slim.species[0], glass: slim.glass[0] ?? "helder" };
+  const grip = slim.startGrip ?? { handle: getDesign(id).handles[0], gripSize: "groot" as const };
+  return { species: slim.species[0], glass: slim.glass[0] ?? "helder", ...grip, gripPos: "midden" };
 }
 
 export const glassFor = (d: Design) =>
@@ -951,8 +980,11 @@ export function limits(s: ConfigState): { w: [number, number]; h: [number, numbe
 
 export function handlesFor(s: ConfigState) {
   const d = getDesign(s.design);
-  return HANDLES.filter((h) => h.exec.includes(s.exec) && d.handles.includes(h.id));
+  return HANDLES.filter((h) => h.exec.includes(s.exec) && (d.handles.includes(h.id) || (!!d.slim?.profile && STANDARD_GRIPS.includes(h.id))));
 }
+export const isStandardGrip = (s: ConfigState) => s.exec !== "roomdivider" && STANDARD_GRIPS.includes(s.handle);
+/** On a round leaf a grip cannot run to the top. */
+export const gripSizesFor = (s: ConfigState) => GRIP_SIZE_OPTIONS.filter((o) => o.id !== "volledig" || !isArched(s));
 
 const clamp = (v: number, [a, b]: [number, number]) => Math.min(b, Math.max(a, Math.round(v)));
 
@@ -1009,6 +1041,9 @@ export function normalize(input: Partial<ConfigState>): ConfigState {
   s.room = roomFor(s);
   const hs = handlesFor(s);
   if (!hs.some((h) => h.id === s.handle)) s.handle = hs[0].id;
+  const sizes = gripSizesFor(s);
+  if (!sizes.some((o) => o.id === s.gripSize)) s.gripSize = "groot";
+  s.gripPos = pick(GRIP_POS_OPTIONS, s.gripPos, "midden") as GripPos;
   if (s.pattern === "parket" && !RULES.reliefMetParket) s.relief = "geen";
   if (!visibleSteps(s).some((st) => st.id === s.step)) s.step = "beslag";
   return s;
@@ -1022,6 +1057,14 @@ export const woodName = (s: ConfigState) =>
 
 /** The slim designs hide their steel: only the hinges of a hinged door are visible metal. */
 export const showsMetal = (s: ConfigState) => !getDesign(s.design).slim || s.exec === "draaideur";
+
+/** "Vleugel, groot, 1147 mm, in het midden" for a standard grip, the plain name for the others. */
+export function gripName(s: ConfigState): string {
+  const name = nameOf(HANDLES, s.handle);
+  if (!isStandardGrip(s)) return name;
+  const [a, b] = leafGrip(Math.round(layout(s).leafH), s.gripSize, s.gripPos), size = GRIP_SIZES.find((g) => g.id === s.gripSize)!;
+  return [name, size.id, `${Math.round(b - a)} mm`, ...(s.gripSize === "groot" ? [nameOf(GRIP_POS_OPTIONS, s.gripPos).toLowerCase()] : [])].join(", ");
+}
 
 /** The configuration as label/value rows — overview, summary and the e-mail. */
 export function summaryRows(s: ConfigState): Array<[string, string]> {
@@ -1050,8 +1093,9 @@ export function summaryRows(s: ConfigState): Array<[string, string]> {
     if (!d.slim) r.push(["Patroon", `${nameOf(PATTERNS, s.pattern)}, ${nameOf(GRAINS, s.grain).toLowerCase()}`]);
     if (s.relief !== "geen") r.push(["Reliëf", nameOf(RELIEFS, s.relief)]);
   }
+  if (d.slim?.profile) r.push(["Profiel", PROFILES[d.slim.profile].name]);
   if (d.hasGlass) r.push(["Glas", nameOf(GLASS, s.glass)]);
-  if (!d.slim || s.exec !== "roomdivider") r.push(["Greep", nameOf(HANDLES, s.handle)]);
+  if (!d.slim || s.exec !== "roomdivider") r.push(["Greep", gripName(s)]);
   if (!d.hasWood) r.push(["Profiel en beslag", `Staal, ${finishLabel(getFinish(s.finish))}`]);
   else if (showsMetal(s)) r.push(["Beslagkleur", nameOf(METALS, s.metal)]);
   if (s.exec === "draaideur" || s.exec === "taatsdeur") r.push(["Kozijn", nameOf(FRAMES, s.frame)]);
@@ -1069,8 +1113,10 @@ export function configCode(s: ConfigState): string {
 /** Keys stored in the shareable URL (?c=…), in a fixed order. */
 const URL_KEYS: Array<keyof ConfigState> = [
   "design", "exec", "hinge", "pivot", "slide", "mount", "panels", "dDoor", "dPos", "width", "height",
-  "species", "finish", "sheen", "pattern", "grain", "relief", "glass", "handle", "metal", "frame", "room", "side", "top", "leafW", "leafH",
+  "species", "finish", "sheen", "pattern", "grain", "relief", "glass", "handle", "metal", "frame", "room", "side", "top", "leafW", "leafH", "gripSize", "gripPos",
 ];
+/** Links from 23-12-2026 up to 31-12-2026 stop before the size of the grip. */
+const GRIP_KEYS = 2;
 /** Links shared before 23-12-2026: with a double door, the size of the leaf, and up to 22-12-2026 without the last key. */
 const OLD_KEYS = [
   "design", "exec", "leaves", "hinge", "pivot", "slide", "mount", "panels", "dDoor", "dPos", "width", "height",
@@ -1085,7 +1131,7 @@ export function encodeState(s: ConfigState): string {
 export function decodeState(v: string | null | undefined): Partial<ConfigState> | null {
   if (!v) return null;
   const parts = v.split("~"), old = parts.length === OLD_KEYS.length || parts.length === OLD_KEYS.length - 1;
-  if (!old && parts.length !== URL_KEYS.length) return null;
+  if (!old && parts.length !== URL_KEYS.length && parts.length !== URL_KEYS.length - GRIP_KEYS) return null;
   const out = Object.fromEntries((old ? OLD_KEYS : URL_KEYS).slice(0, parts.length).map((k, i) => [k, NUMBERS.includes(k) ? Number(parts[i]) : parts[i]]));
   out.design = OLD_DESIGNS[out.design] ?? out.design;
   if (!old) return out as Partial<ConfigState>;

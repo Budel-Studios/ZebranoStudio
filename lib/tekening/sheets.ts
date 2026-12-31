@@ -1,7 +1,8 @@
 import {
-  acrossAt, type Detail, glassList, leafWeight, LT, nl, partList, rectPts, sectionH, sectionV, woodVolume, type Door, type Pane, type Part, type Pt, type Rect, type Span, uprightAt,
+  acrossAt, type Detail, glassList, leafWeight, LT, mouldLoops, nl, partList, rectPts, sectionH, sectionV, woodVolume, type Door, type Pane, type Part, type Pt, type Rect, type Span, techDesign, uprightAt,
 } from "@/lib/tekening/model";
 import { handle } from "@/lib/tekening/handles";
+import { holeOutline, PROFILES } from "@/lib/profiel";
 
 /**
  * Turns a door into drawings: A3 sheets (front view and vertical section,
@@ -110,6 +111,17 @@ function front(v: View, d: Door) {
     if (wavy(g) && !g.across) for (let x = a + s; x < c - 2; x += s) for (const [p, q] of uprightAt(g, x)) v.line([x, p], [x, q], "dun");
     if (g.across || g.glass === "blokjes") for (let z = b + s; z < e - 2; z += s) for (const [p, q] of acrossAt(g, z)) v.line([p, z], [q, z], "dun");
   }
+  // Moulded edges: where they start on the face, with the mitres in the corners.
+  const id = techDesign(d.input.design).slim!.profile;
+  if (id) for (const m of d.mouldings) {
+    const t = PROFILES[id].width, outer = holeOutline(m, t), inner = holeOutline(m), n = outer.length;
+    outer.forEach((a, k) => {
+      const b = outer[(k + 1) % n], closing = m.flat && Math.abs(a[0] - b[0]) < 0.01 && Math.abs(Math.abs(a[0] - m.flat.x) - t) < 0.01 && m.flat;
+      if (!closing) v.line(a, b, "dun");
+      else { const s = Math.sign(b[1] - a[1]), [lo, hi] = closing.z; v.line(a, [a[0], s > 0 ? lo : hi], "dun"); v.line([a[0], s > 0 ? hi : lo], b, "dun"); }
+      if (k < 2 || (!m.arch && k < 4)) v.line(inner[k], a, "dun");
+    });
+  }
   for (const l of d.leaves) {
     const [x0, z0, x1, z1] = l.r, m = (z0 + z1) / 2;
     if (l.slide !== undefined) {
@@ -152,14 +164,14 @@ function glassSection(v: View, g: Pane, a: number, b: number, map: (u: number, y
 function horizontal(v: View, d: Door) {
   const flip = (loops: Pt[][]) => loops.map((l) => l.map(([x, y]): Pt => [x, -y])), w = slack(d);
   if (d.hasOpening) for (const [a, b] of [[-w - 160, -w], [d.W + w, d.W + w + 160]]) v.rect([a, -d.wy[1], b, -d.wy[0]], "snij", WALL);
-  for (const p of d.parts) drawSection(v, p, flip(sectionH(p, d.hz)));
+  for (const p of d.parts) drawSection(v, p, flip(mouldLoops(d, p, sectionH(p, d.hz), d.hz)));
   for (const g of d.glass) for (const [a, b] of acrossAt(g, d.hz)) glassSection(v, g, a, b, (x, y) => [x, -y]);
 }
 function vertical(v: View, d: Door, x: number) {
   if (d.hasOpening) v.rect([d.wy[0], d.H + slack(d), d.wy[1], d.H + slack(d) + 200], "snij", WALL);
   else v.rect([-90, d.H, 150, d.H + 80], "snij", WALL);
   v.line([Math.min(-120, d.wy[0] - 30), 0], [d.wy[1] + 80, 0], "snij");
-  for (const p of d.parts) drawSection(v, p, sectionV(p, x));
+  for (const p of d.parts) drawSection(v, p, mouldLoops(d, p, sectionV(p, x), x, true));
   for (const g of d.glass) for (const [a, b] of uprightAt(g, x)) {
     if (g.across) glassSection(v, { ...g, across: false }, a, b, (z, y) => [y, z]);
     else { const q = wavy(g) ? -0.8 : 0; v.rect([g.y + q, a, g.y + (wavy(g) ? 7 : 8), b], "zicht", glassFill(g)); }

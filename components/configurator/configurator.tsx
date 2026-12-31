@@ -10,10 +10,11 @@ import { Arrow } from "@/components/ui/arrow";
 import { button } from "@/components/ui/button";
 import {
   configCode, defaultSize, designDefaults, DESIGNS, drawnLight, EXECS, execsFor, encodeState, fitPhoto, framesFor, freeSide, getDesign, getPhotoRoom, GLASS,
-  glassFor, GRAINS, handlesFor, layout, lightRegions, limits, materialOf, panelRange, METALS, nameOf,
+  glassFor, GRAINS, GRIP_POS_OPTIONS, gripSizesFor, handlesFor, isStandardGrip, layout, lightRegions, limits, materialOf, panelRange, METALS, nameOf,
   isArched, normalize, OPEN_QUESTIONS, PATTERNS, photoRoomsFor, RELIEFS, ROOMS, RULES, SHEENS, showsMetal, speciesFor, summaryRows, visibleSteps, woodName,
   type ConfigState, type Design, type Option, type PhotoRoom, type Region,
 } from "@/data/configurator";
+import { PROFILES } from "@/lib/profiel";
 import { FINISH_CATEGORIES, finishesFor, finishOn, finishRecord, getFinish } from "@/data/finishes";
 import { FinishPicker, FinishSwatch } from "@/components/configurator/finish-picker";
 import { finishFlat } from "@/components/configurator/finish-textures";
@@ -87,7 +88,7 @@ const partFill = (d: Design, s: ConfigState) => {
   return (r: Region) => ({ fill: r.k === "wood" || r.k === "rod" ? c : r.k === "glass" ? "#cfdcd8" : r.k === "metal" && coat.kind === "steel" ? finishFlat(coat) : "var(--color-foreground)", fillOpacity: r.k === "glass" ? 0.75 : 1 });
 };
 
-const outline = (p: Array<[number, number]>) => `M${p.map((q) => q.join(" ")).join("L")}Z`;
+const outline = (p: Array<[number, number]>) => `M${p.map((q) => q.map((v) => v.toFixed(4)).join(" ")).join("L")}Z`;
 /** Outline of a leaf with a round top, y upwards. */
 const archPath = (w: number, h: number) => `M0 0H${w}V${h - w / 2}A${w / 2} ${w / 2} 0 0 1 0 ${h - w / 2}Z`;
 /** The parts of a leaf, y upwards. */
@@ -268,6 +269,8 @@ export function Configurator({ initial }: { initial: Partial<ConfigState> | null
       // Next to the current rules, e.g. a design that only exists as a room divider.
       const exec = normalize(next).exec, was = prev.exec === "roomdivider", is = exec === "roomdivider";
       if (next.design !== prev.design || exec !== prev.exec) {
+        // A room divider has no grip: the door starts with the grip of its design again.
+        if (was && !is) { const { handle, gripSize, gripPos } = designDefaults(next.design); Object.assign(next, { handle, gripSize, gripPos }); }
         // The opening in the wall stays the visitor's own; an untouched size follows the drawn one.
         const [w, h] = defaultSize(prev.design, prev.exec), [nw, nh] = defaultSize(next.design, exec);
         if (was !== is || (prev.width === w && prev.height === h)) Object.assign(next, { width: nw, height: nh }, drawnLight({ ...next, exec }));
@@ -713,6 +716,15 @@ function StepBody({ s, set, d, rows, onSent }: { s: ConfigState; set: (p: Partia
         <>
           {head("Details", "Beslag en afwerking", d.slim ? "Het staal en het beslag zitten zoveel mogelijk verborgen in het hout." : "De greep en de kleur van het beslag maken de deur af.")}
           {!(d.slim && s.exec === "roomdivider") && <Group title="Greep"><Options k="handle" s={s} set={set} list={handlesFor(s)} /></Group>}
+          {isStandardGrip(s) && (
+            <>
+              <Group title="Maat van de greep" note={s.exec === "taatsdeur" ? "De greep zit aan beide kanten van de deur." : "Achter zit een vlakke vingerkom, binnen de dikte van de deur."}>
+                <Options k="gripSize" s={s} set={set} list={gripSizesFor(s)} />
+              </Group>
+              {s.gripSize === "groot" && <Group title="Plek van de greep"><Options k="gripPos" s={s} set={set} list={GRIP_POS_OPTIONS} /></Group>}
+            </>
+          )}
+          {d.slim?.profile && <Group title="Profiel rond het glas" note={`${PROFILES[d.slim.profile].name}: ${PROFILES[d.slim.profile].text[0].toLowerCase()}${PROFILES[d.slim.profile].text.slice(1)} Dit hoort bij ${d.name}.`} />}
           {!showsMetal(s) ? null : d.hasWood ? <Group title={d.slim ? "Kleur van de scharnieren" : "Beslagkleur"}>{metalOpts}</Group> : <Group title="Beslagkleur" note={`Volgt de afwerking van het profiel: ${getFinish(s.finish).name}.`} />}
           {(s.exec === "draaideur" || s.exec === "taatsdeur") && (
             <Group title="Kozijn of omlijsting"><Options k="frame" s={s} set={set} cols={1} list={framesFor(s)} /></Group>
