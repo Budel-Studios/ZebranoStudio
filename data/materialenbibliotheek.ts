@@ -16,6 +16,9 @@
  * shown as colour chips until there are photos of real samples.
  */
 
+import { HANDLES, type HandleId } from "@/lib/tekening/handles";
+import { PROFILES, type ProfileId } from "@/lib/profiel";
+
 export const TONES = ["Licht", "Midden", "Donker", "Zwart"] as const;
 export const INTENSITIES = ["Subtiel", "Gemiddeld", "Uitgesproken"] as const;
 export const STYLES = ["Mid-century", "Japandi", "Quiet luxury", "Minimal"] as const;
@@ -32,13 +35,14 @@ export type Intensity = (typeof INTENSITIES)[number];
 export type Style = (typeof STYLES)[number];
 export type Application = (typeof APPLICATIONS)[number]["slug"];
 /** The one thing that defines the material (old field "characteristics": grain, tone, texture, feel). */
-export type Characteristic = "Nerf" | "Tint" | "Textuur" | "Gevoel";
+export type Characteristic = "Nerf" | "Tint" | "Textuur" | "Gevoel" | "Vorm";
 export type Edge = "Recht" | "Afgerond" | "Afgeschuind";
 
 export type CategorySlug =
   | "massief-hout"
   | "houtfineer"
   | "glas"
+  | "profielen-grepen"
   | "steen-keramiek"
   | "3d-panelen"
   | "metaal-profielen"
@@ -71,6 +75,13 @@ export const CATEGORIES: Array<{
     intro:
       "Helder, getint of gestructureerd glas opent ruimtes met licht en transparantie — van privacyglas tot glazen statementdeuren.",
     care: "Glas",
+  },
+  {
+    slug: "profielen-grepen",
+    label: "Profielen & grepen",
+    intro:
+      "De details van onze houten glasdeuren: hoe het hout naar het glas loopt en waar je hand de deur pakt. Het profiel hoort bij het ontwerp, de greep kies je zelf. Alles in hetzelfde hout als je deur.",
+    care: "Massief hout",
   },
   {
     slug: "steen-keramiek",
@@ -110,14 +121,24 @@ export type Material = {
   /** Larger image of the material in use (detail page). */
   image?: { src: string; alt: string };
   characteristic: Characteristic;
+  /** Empty for a detail: it takes the colour of the wood. */
   tone: Tone[];
   intensity: Intensity;
   styles: Style[];
   applications: Application[];
   edges?: Edge[];
+  /**
+   * A detail of our own wooden glass doors instead of a material: the edge
+   * around the glass or a grip. Shapes and sizes come from lib/profiel.ts and
+   * lib/tekening/handles.ts, so the library always matches the configurator.
+   */
+  detail?: { kind: "profiel"; id: ProfileId; size: string } | { kind: "greep"; id: HandleId; size: string; lengths: string[] };
   /** Slugs of materials it combines well with ("Style Pairing" on the old site). */
   pairings: string[];
 };
+
+const handleSize = (id: HandleId) => HANDLES.find((h) => h.id === id)!.size;
+const GRIP_LENGTHS = ["Klein, 300 mm", "Middel, 600 mm", "Groot, halve deurhoogte", "Volledig, van onder tot boven"];
 
 const ALL_EDGES: Edge[] = ["Recht", "Afgerond", "Afgeschuind"];
 
@@ -286,6 +307,93 @@ export const MATERIALS: Material[] = [
     styles: ["Mid-century", "Quiet luxury"],
     applications: ["taatsdeuren", "schuifdeuren", "draaideuren", "roomdividers"],
     pairings: ["mat-zwart", "travertin"],
+  },
+
+  /* ── Profielen & grepen (31-12-2026) ──────────────────────────── */
+  {
+    slug: "schuine-dagkant",
+    code: "P-01",
+    name: PROFILES.dagkant.name,
+    category: "profielen-grepen",
+    description:
+      "Het hout loopt rondom schuin af naar het glas, met strakke hoeken in verstek. Zo vangt de rand het licht en oogt de deur slanker dan met een rechte rand.",
+    swatch: { src: "/images/materialen/schuine-dagkant.jpg", alt: "Doorgezaagde hoek in walnoot met een schuin aflopende rand naar het glas" },
+    image: { src: "/images/profiel-schuine-dagkant.jpg", alt: "Doorgezaagde hoek van een deur in walnoot: het hout loopt schuin af naar het ribbelglas" },
+    characteristic: "Vorm",
+    tone: [],
+    intensity: "Subtiel",
+    styles: ["Minimal", "Japandi", "Quiet luxury"],
+    applications: ["taatsdeuren", "schuifdeuren", "draaideuren", "roomdividers"],
+    pairings: ["noten", "eiken", "ribbelglas"],
+    detail: { kind: "profiel", id: "dagkant", size: PROFILES.dagkant.size },
+  },
+  {
+    slug: "kussenprofiel",
+    code: "P-02",
+    name: PROFILES.kussen.name,
+    category: "profielen-grepen",
+    description:
+      "Het hout loopt met een zachte bolling af naar het glas. De ronde vorm past bij de ronde staven van Guus.",
+    swatch: { src: "/images/materialen/kussenprofiel.jpg", alt: "Doorgezaagde hoek in walnoot met een zacht gebolde rand naar het glas" },
+    image: { src: "/images/profiel-kussenprofiel.jpg", alt: "Doorgezaagde hoek van een deur in walnoot: het hout loopt met een zachte bolling af naar het ribbelglas" },
+    characteristic: "Vorm",
+    tone: [],
+    intensity: "Gemiddeld",
+    styles: ["Mid-century", "Quiet luxury"],
+    applications: ["taatsdeuren", "schuifdeuren", "draaideuren", "roomdividers"],
+    pairings: ["noten", "eiken", "ribbelglas"],
+    detail: { kind: "profiel", id: "kussen", size: PROFILES.kussen.size },
+  },
+  {
+    slug: "greep-vleugel",
+    code: "G-01",
+    name: "Greep Vleugel",
+    category: "profielen-grepen",
+    description:
+      "Een slanke houten lat die voor de rand van de deur lijkt te zweven. Je hand pakt erachter, zonder dat je ziet hoe hij vastzit.",
+    swatch: { src: "/images/materialen/greep-vleugel.jpg", alt: "Houten greep Vleugel in walnoot, los voor de rand van de deur" },
+    image: { src: "/images/hout-bo-detail.jpg", alt: "Greep Vleugel op Bo in massief walnoot, naast ribbelglas" },
+    characteristic: "Vorm",
+    tone: [],
+    intensity: "Subtiel",
+    styles: ["Minimal", "Japandi", "Quiet luxury"],
+    applications: ["taatsdeuren", "schuifdeuren", "draaideuren"],
+    pairings: ["noten", "eiken", "schuine-dagkant"],
+    detail: { kind: "greep", id: "vleugel", size: handleSize("vleugel"), lengths: GRIP_LENGTHS },
+  },
+  {
+    slug: "greep-rondstaaf",
+    code: "G-02",
+    name: "Greep Rondstaaf",
+    category: "profielen-grepen",
+    description:
+      "Een ronde houten greep op slanke pennen, zacht in de hand. Mooi naast de ronde staven van Guus en in de boog van Merle.",
+    swatch: { src: "/images/materialen/greep-rondstaaf.jpg", alt: "Ronde houten greep Rondstaaf in walnoot op een ronde pen" },
+    image: { src: "/images/hout-guus-detail.jpg", alt: "Greep Rondstaaf op Guus in massief walnoot, naast de ronde staven" },
+    characteristic: "Vorm",
+    tone: [],
+    intensity: "Gemiddeld",
+    styles: ["Mid-century", "Japandi"],
+    applications: ["taatsdeuren", "schuifdeuren", "draaideuren"],
+    pairings: ["noten", "eiken", "kussenprofiel"],
+    detail: { kind: "greep", id: "rondstaaf", size: handleSize("rondstaaf"), lengths: GRIP_LENGTHS },
+  },
+  {
+    slug: "greep-vouw",
+    code: "G-03",
+    name: "Greep Vouw",
+    category: "profielen-grepen",
+    description:
+      "Alsof de rand van de deur een stukje is omgevouwen. De greep volgt de rand en ligt dicht op het blad, ook over de volle hoogte.",
+    swatch: { src: "/images/materialen/greep-vouw.jpg", alt: "Houten greep Vouw: een schuin uitlopende lat langs de rand van de deur" },
+    image: { src: "/images/greep-vouw.jpg", alt: "Greep Vouw van dichtbij, een gevouwen houten rand langs de deur" },
+    characteristic: "Vorm",
+    tone: [],
+    intensity: "Subtiel",
+    styles: ["Minimal", "Japandi"],
+    applications: ["taatsdeuren", "schuifdeuren", "draaideuren"],
+    pairings: ["eiken", "noten", "schuine-dagkant"],
+    detail: { kind: "greep", id: "vouw", size: handleSize("vouw"), lengths: GRIP_LENGTHS },
   },
 
   /* ── Steen & keramiek ─────────────────────────────────────────── */

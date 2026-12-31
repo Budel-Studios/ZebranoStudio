@@ -3,6 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { MaterialCard } from "@/components/library/material-card";
+import { DetailSection } from "@/components/library/detail-section";
 import { Swatch } from "@/components/library/swatch";
 import { Arrow } from "@/components/ui/arrow";
 import { button } from "@/components/ui/button";
@@ -16,6 +17,8 @@ import {
   type Material,
 } from "@/data/materialenbibliotheek";
 import { serviceTabs } from "@/data/service";
+import { configuratorHref } from "@/data/configurator";
+import { doorsWithDetail } from "@/lib/deur-details";
 import { isModuleOn } from "@/lib/site";
 import { pageMetadata } from "@/lib/seo";
 import { cn } from "@/lib/utils";
@@ -59,6 +62,8 @@ export default async function MaterialPage({ params }: { params: Promise<{ mater
   const sameCategory = MATERIALS.filter((o) => o.category === m.category && o.slug !== m.slug);
   const more = [...sameCategory, ...pairings.filter((p) => !sameCategory.includes(p))].slice(0, 4);
   const care = careText(m);
+  const doors = doorsWithDetail(m);
+  const inConfig = m.detail?.kind === "greep" && isModuleOn("configurator") ? doors.find((d) => d.configurator) : undefined;
 
   const specs: Array<[string, React.ReactNode]> = [
     [
@@ -68,8 +73,13 @@ export default async function MaterialPage({ params }: { params: Promise<{ mater
       </Link>,
     ],
     ["Kenmerk", m.characteristic],
-    ["Tint", m.tone.join(", ")],
-    ["Intensiteit", m.intensity],
+    ...(m.detail
+      ? ([
+          ["Maat", m.detail.size],
+          ...(m.detail.kind === "greep" ? [["Lengte", <span key="l">{m.detail.lengths.map((l) => <span key={l} className="block">{l}</span>)}</span>]] : []),
+          ["Hout", "Hetzelfde hout als je deur"],
+        ] as Array<[string, React.ReactNode]>)
+      : ([["Tint", m.tone.join(", ")], ["Intensiteit", m.intensity]] as Array<[string, React.ReactNode]>)),
     ["Interieurstijl", m.styles.join(", ")],
     [
       "Toepassingen",
@@ -104,6 +114,7 @@ export default async function MaterialPage({ params }: { params: Promise<{ mater
               <Swatch material={m} priority sizes="(min-width: 1024px) 58vw, 100vw" />
             )}
           </div>
+          {m.detail && <DetailSection detail={m.detail} name={m.name} className="mt-5" />}
         </div>
 
         <div className="lg:col-span-5">
@@ -180,10 +191,35 @@ export default async function MaterialPage({ params }: { params: Promise<{ mater
               <a href={`tel:${company.telefoonHref}`} className={button({ variant: "text" })}>
                 of bel {company.telefoon}
               </a>
+              {inConfig && (
+                <Link href={configuratorHref({ design: inConfig.configurator })} className={button({ variant: "text" })}>
+                  Bekijk op {inConfig.name} in 3D
+                </Link>
+              )}
             </div>
           </div>
         </div>
       </div>
+
+      {doors.length > 0 && (
+        <section className="mt-24 border-t pt-12 lg:mt-32">
+          <h2 className="text-3xl sm:text-4xl">Te zien op</h2>
+          <ul className="mt-10 grid grid-cols-2 gap-x-5 gap-y-10 lg:grid-cols-4">
+            {doors.map((d) => (
+              <li key={d.slug}>
+                <Link href={`/collecties/glas/${d.slug}`} className="group block">
+                  <div className="relative aspect-[4/5] overflow-hidden rounded-sm bg-muted">
+                    <Image src={d.image.src} alt={d.image.alt} fill sizes="(min-width: 1024px) 25vw, 50vw" className="img-zoom object-cover" />
+                  </div>
+                  <h3 className="mt-4 text-2xl">
+                    <span className="link-line">{d.name}</span>
+                  </h3>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {more.length > 0 && (
         <section className="mt-24 border-t pt-12 lg:mt-32">

@@ -8,6 +8,7 @@ import { button } from "@/components/ui/button";
 import { Breadcrumbs, container, DotTitle, Eyebrow } from "@/components/ui/primitives";
 import { company } from "@/data/company";
 import { FINISHES, type GlassDoor } from "@/data/glasdeuren";
+import { detailOfDoor } from "@/lib/deur-details";
 import { PROFILES } from "@/lib/profiel";
 import { cn } from "@/lib/utils";
 
@@ -35,14 +36,17 @@ export function DesignPage({ door, doors, slug, collection }: Props) {
 
   const profile = door.configurator && inConfigurator(door.configurator) ? getDesign(door.configurator).slim?.profile : undefined;
 
-  const specs: Array<[string, string]> = [
+  // Profile and grip link to their page in the materialenbibliotheek.
+  const linked = detailOfDoor(door);
+
+  const specs: Array<[string, string, string?]> = [
     ["Op de foto", door.type],
     ["Glas", door.glass],
     ["Indeling", door.layout],
     ...(profile
-      ? ([["Hout", FINISHES[door.finish].label], ["Profiel rond het glas", PROFILES[profile].name]] as Array<[string, string]>)
+      ? ([["Hout", FINISHES[door.finish].label], ["Profiel rond het glas", PROFILES[profile].name, linked.profile]] as Array<[string, string, string?]>)
       : ([["Standaard profiel", FINISHES[door.finish].label]] as Array<[string, string]>)),
-    ...(door.grip ? ([["Greep", door.grip]] as Array<[string, string]>) : []),
+    ...(door.grip ? ([["Greep", door.grip, linked.grip]] as Array<[string, string, string?]>) : []),
     ["Afmetingen", "Volledig op maat"],
     ["Montage", "Op aanvraag"],
   ];
@@ -87,10 +91,18 @@ export function DesignPage({ door, doors, slug, collection }: Props) {
             </div>
 
             <dl className="mt-10 animate-rise border-t [animation-delay:120ms]">
-              {specs.map(([label, value]) => (
+              {specs.map(([label, value, href]) => (
                 <div key={label} className="grid grid-cols-2 gap-4 border-b py-3.5 text-[0.9375rem]">
                   <dt className="text-muted-foreground">{label}</dt>
-                  <dd>{value}</dd>
+                  <dd>
+                    {href ? (
+                      <Link href={href} className="link-line">
+                        {value}
+                      </Link>
+                    ) : (
+                      value
+                    )}
+                  </dd>
                 </div>
               ))}
             </dl>

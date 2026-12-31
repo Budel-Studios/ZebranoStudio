@@ -15,17 +15,17 @@ export function MaterialCard({ material: m, priority }: { material: Material; pr
           className="img-zoom"
         />
       </div>
-      <div className="mt-4 flex items-baseline justify-between gap-4 border-b pb-3">
-        <h3 className="text-2xl">
+      <div className="mt-4 flex items-baseline justify-between gap-3 border-b pb-3">
+        <h3 className="min-w-0 text-xl sm:text-2xl">
           <span className="link-line">{m.name}</span>
         </h3>
-        <span className="flex items-center gap-3">
-          <span className="text-[0.6875rem] tabular-nums tracking-[0.2em] text-copper">{m.code}</span>
+        <span className="flex shrink-0 items-center gap-2 sm:gap-3">
+          <span className="whitespace-nowrap text-[0.6875rem] tabular-nums tracking-[0.2em] text-copper">{m.code}</span>
           <Arrow className="text-muted-foreground" />
         </span>
       </div>
       <p className="mt-3 text-[0.8125rem] text-muted-foreground">
-        {getCategory(m.category).label} · {m.tone.join(", ")} · {m.intensity}
+        {(m.detail ? [m.detail.kind === "profiel" ? "Profiel rond het glas" : "Houten greep", m.detail.size] : [getCategory(m.category).label, m.tone.join(", "), m.intensity]).join(" · ")}
       </p>
     </Link>
   );

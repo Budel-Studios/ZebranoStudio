@@ -73,6 +73,8 @@ Gegenereerd met AI in Robberts eigen Lovable-project (het ontwerp dat in novembe
 
 Uitsneden uit dezelfde Lovable-sfeerbeelden (noten uit `door-taats`, de drie fineers uit `col-fineer`, ribbels uit `col-3d`, klassiek paneel uit `door-draai`, lak uit `door-wandvlak`, de vijf glassoorten uit de glasontwerpen en `col-glas`). Ze laten de sfeer van het materiaal zien, het zijn geen foto's van echte stalen. Marmer, travertin en de vier profielkleuren zijn kleurvlakken (CSS) tot er foto's van echte stalen zijn. Eiken heeft sinds 01-11-2026 een echte staalfoto (sectie 0). De rest vervangen door eigen staalfoto's zodra die er zijn: één 4:3-foto per materiaal is genoeg (`swatch` in `data/materialenbibliotheek.ts`).
 
+Profielen & grepen (31-12-2026): `profiel-*.jpg`, `greep-vouw.jpg` en `materialen/{schuine-dagkant,kussenprofiel,greep-*}.jpg` zijn eigen 3D-renders (Blender, houttextuur van Poly Haven, CC0), geen foto's van echte stalen.
+
 ## 2. Foto's van de oude site (2025) — `.webp`
 
 Omgezet naar WebP. **Herkomst onbekend:** stock, gegenereerd of van internet — de oude site bevatte aantoonbaar beelden van andere bedrijven. Niets hiervan mag live zonder dat je zeker weet dat je het mag gebruiken. Ze staan nu alleen nog op tweede plek (rijen op de uitvoeringspagina's en boiserie, galerijen van collecties, materialen).

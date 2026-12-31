@@ -8,7 +8,7 @@ import { pageMetadata } from "@/lib/seo";
 export const metadata = pageMetadata({
   title: "Materialenbibliotheek: hout, fineer, glas, steen en meer",
   description:
-    "Blader door de materialen van Zebrano Studio en filter op tint, intensiteit, interieurstijl en toepassing: eiken, noten, zebranofineer, ribbelglas, travertin, brons en meer.",
+    "Blader door de materialen van Zebrano Studio en filter op tint, intensiteit, interieurstijl en toepassing: eiken, noten, zebranofineer, ribbelglas, travertin, brons, houten grepen en meer.",
   path: "/materialenbibliotheek",
 });
 
@@ -27,7 +27,7 @@ export default function MaterialenbibliotheekPage() {
         ]}
         intro={
           <p>
-            Elk Zebrano-ontwerp begint met de juiste materiaalkeuze. Van tijdloos hout en verfijnde fineerlagen tot glas, beslag
+            Elk Zebrano-ontwerp begint met de juiste materiaalkeuze. Van tijdloos hout en verfijnde fineerlagen tot glas, grepen
             en op maat gemaakte afwerkingen: deze bibliotheek is er om je te inspireren. Gebruik de filters om tinten,
             toepassingen en stijlen te ontdekken en vind de perfecte match voor je project.
           </p>
