@@ -68,7 +68,7 @@ Home · Taatsdeuren · Schuifdeuren · Draaideuren (+ wandvlak) · Roomdividers 
 - Alle oude teksten (NL/EN/DE) zaten in de bundle als i18next-object; ze zijn overgenomen en geredigeerd in `data/*.ts`. Vervallen: Shopify, materialendatabase (Firebase), admin, downloads, zoeken, valuta-/taalknop.
 
 ## Status
-- **31-12-2026 — profielen en grepen in de glascollectie (Robbert: "Deze wil ik er ook in verwerken"):** profiel rond het glas en houten grepen in configurator, adminpaneel en op de pagina's van de glascollectie, met nieuwe renders (`glas-*.jpg`) en een detailbeeld per ontwerp. Welke greep bij welk ontwerp hoort is een voorstel van Claude, nog niet door Robbert bevestigd.
+- **31-12-2026 — profielen en grepen in de glascollectie (Robbert: "Deze wil ik er ook in verwerken"):** profiel rond het glas en houten grepen in configurator, adminpaneel en op de pagina's van de glascollectie, met nieuwe renders (`hout-*.jpg`) en een detailbeeld per ontwerp. Welke greep bij welk ontwerp hoort is een voorstel van Claude, nog niet door Robbert bevestigd.
 - **23-12-2026 — configurator als vast scherm (Robbert):** geen paginascroll, geen footer op `/configurator`, uitleg in een infopaneel.
 - **23-12-2026 — 20 standaardafwerkingen in de configurator (Robbert):** eiken met Rubio Monocoat en staal met poedercoating, zie "Afwerkingen in de configurator". Fabrikant en productnaam van de zes RAL-coatings zijn nog niet gekozen.
 - **23-12-2026 — Merle in massief wengé (Robbert):** boogdeur met zes vakken en helder glas, naar de foto die Robbert aanleverde. In de configurator en het adminpaneel (`massief-19`) en op `/collecties/glas/merle`; de stalen Merle staat op `/collecties/staal/merle`.
