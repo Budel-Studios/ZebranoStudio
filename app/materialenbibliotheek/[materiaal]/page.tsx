@@ -20,7 +20,8 @@ import { serviceTabs } from "@/data/service";
 import { configuratorHref } from "@/data/configurator";
 import { doorsWithDetail } from "@/lib/deur-details";
 import { isModuleOn } from "@/lib/site";
-import { pageMetadata } from "@/lib/seo";
+import { metaDescription, pageMetadata } from "@/lib/seo";
+import { shareImage } from "@/lib/share-images";
 import { cn } from "@/lib/utils";
 
 export const dynamicParams = false;
@@ -35,8 +36,9 @@ export async function generateMetadata({ params }: { params: Promise<{ materiaal
   if (!m) return {};
   return pageMetadata({
     title: `${m.name} (${getCategory(m.category).label.toLowerCase()})`,
-    description: `${m.description} Bekijk tint, stijl en toepassingen in de materialenbibliotheek van Zebrano Studio.`,
+    description: metaDescription(m.description, "Bekijk tint, stijl en toepassingen in onze materialenbibliotheek."),
     path: `/materialenbibliotheek/${m.slug}`,
+    image: shareImage(m.image),
   });
 }
 

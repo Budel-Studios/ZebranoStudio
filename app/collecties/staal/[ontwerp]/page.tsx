@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { DesignPage } from "@/components/collection/design-page";
 import { getSteelDoor, STEEL_DOORS } from "@/data/staaldeuren";
 import { pageMetadata } from "@/lib/seo";
+import { shareImage } from "@/lib/share-images";
 
 type Params = { params: Promise<{ ontwerp: string }> };
 
@@ -19,6 +20,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
     title: `${door.name}: stalen glasdeur op maat`,
     description: `${door.tagline} Leverbaar als taatsdeur, schuifdeur, draaideur of roomdivider, volledig op maat.`,
     path: `/collecties/staal/${door.slug}`,
+    image: shareImage(door.image),
   });
 }
 

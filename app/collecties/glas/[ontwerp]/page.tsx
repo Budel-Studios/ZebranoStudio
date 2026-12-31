@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { DesignPage } from "@/components/collection/design-page";
 import { getGlassDoor, GLASS_DOORS } from "@/data/glasdeuren";
 import { pageMetadata } from "@/lib/seo";
+import { shareImage } from "@/lib/share-images";
 
 type Params = { params: Promise<{ ontwerp: string }> };
 
@@ -19,6 +20,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
     title: `${door.name}: glazen deur op maat`,
     description: `${door.tagline} Leverbaar als taatsdeur, schuifdeur, draaideur of roomdivider, volledig op maat.`,
     path: `/collecties/glas/${door.slug}`,
+    image: shareImage(door.image),
   });
 }
 

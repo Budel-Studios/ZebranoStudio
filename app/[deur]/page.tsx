@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { DoorPageView } from "@/components/door/door-page";
 import { doorPages, getDoorPage } from "@/data/producten";
 import { pageMetadata } from "@/lib/seo";
+import { shareImage } from "@/lib/share-images";
 
 /**
  * Door-type pages live at the top level (/taatsdeuren, /schuifdeuren, …) for
@@ -23,6 +24,7 @@ export async function generateMetadata({ params }: { params: Promise<{ deur: str
     title: page.meta.title,
     description: page.meta.description,
     path: `/${page.slug}`,
+    image: shareImage(page.hero),
   });
 }
 

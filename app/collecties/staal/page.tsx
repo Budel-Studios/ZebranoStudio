@@ -1,12 +1,15 @@
 import { DesignCollection } from "@/components/collection/design-collection";
 import { STEEL_DOORS } from "@/data/staaldeuren";
 import { pageMetadata } from "@/lib/seo";
+import { shareImage } from "@/lib/share-images";
+import { getCollectie } from "@/data/collecties";
 
 export const metadata = pageMetadata({
   title: "Staalcollectie: vijf glazen deuren met stalen profiel",
   description:
     "Ontdek de stalen glasdeuren Jesse, Bo, Merle, Lucas en Guus: elk ontwerp als taatsdeur, schuifdeur, draaideur of roomdivider, volledig op maat.",
   path: "/collecties/staal",
+  image: shareImage(getCollectie("staal")?.hero),
 });
 
 export default function StaalCollectionPage() {

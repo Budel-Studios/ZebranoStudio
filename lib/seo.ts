@@ -18,6 +18,22 @@ export const DEFAULT_OG_IMAGE = {
   alt: "Zebrano Studio — exclusieve binnendeuren op maat",
 };
 
+/** Google shows roughly this many characters of a description. */
+const DESCRIPTION_MAX = 160;
+
+/**
+ * Description from page text: `extra` is added only if it still fits. Text
+ * that is too long itself ends at the last whole sentence that fits.
+ */
+export function metaDescription(text: string, extra: string): string {
+  const full = `${text} ${extra}`;
+  if (full.length <= DESCRIPTION_MAX) return full;
+  if (text.length <= DESCRIPTION_MAX) return text;
+  const cut = text.slice(0, DESCRIPTION_MAX);
+  const sentence = cut.lastIndexOf(". ");
+  return sentence > 60 ? cut.slice(0, sentence + 1) : `${cut.slice(0, cut.lastIndexOf(" ", DESCRIPTION_MAX - 1))}…`;
+}
+
 export function pageMetadata({
   title,
   absoluteTitle,

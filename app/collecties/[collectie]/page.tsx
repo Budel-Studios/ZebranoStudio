@@ -12,6 +12,7 @@ import { collecties, getCollectie } from "@/data/collecties";
 import { company } from "@/data/company";
 import { primaryCta } from "@/lib/navigation";
 import { pageMetadata } from "@/lib/seo";
+import { shareImage } from "@/lib/share-images";
 import { cn } from "@/lib/utils";
 
 /** The glass and steel collections have their own pages (app/collecties/glas and staal). */
@@ -27,7 +28,7 @@ export async function generateMetadata({ params }: { params: Promise<{ collectie
   const { collectie } = await params;
   const c = getCollectie(collectie);
   if (!c) return {};
-  return pageMetadata({ title: c.meta.title, description: c.meta.description, path: `/collecties/${c.slug}` });
+  return pageMetadata({ title: c.meta.title, description: c.meta.description, path: `/collecties/${c.slug}`, image: shareImage(c.hero) });
 }
 
 /**

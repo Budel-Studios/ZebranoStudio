@@ -40,6 +40,8 @@ export const metadata: Metadata = {
   },
   twitter: { card: "summary_large_image", images: [DEFAULT_OG_IMAGE.url] },
   robots: { index: true, follow: true },
+  // Google Search Console, only when the code is set in Vercel.
+  verification: { google: process.env.GOOGLE_SITE_VERIFICATION || undefined },
 };
 
 export const viewport: Viewport = {

@@ -8,7 +8,7 @@ import { pageMetadata } from "@/lib/seo";
 export const metadata = pageMetadata({
   title: "Materialenbibliotheek: hout, fineer, glas, steen en meer",
   description:
-    "Blader door de materialen van Zebrano Studio en filter op tint, intensiteit, interieurstijl en toepassing: eiken, noten, zebranofineer, ribbelglas, travertin, brons, houten grepen en meer.",
+    "Blader door de materialen van Zebrano Studio en filter op tint, stijl en toepassing: eiken, noten, zebranofineer, ribbelglas, travertin, brons en meer.",
   path: "/materialenbibliotheek",
 });
 

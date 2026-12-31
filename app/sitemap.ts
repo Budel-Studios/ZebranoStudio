@@ -14,6 +14,17 @@ import { isModuleOn, SITE_URL } from "@/lib/site";
  * switched-off modules are left out on purpose.
  */
 const CONTENT_UPDATED = "2026-12-23";
+/** Glass collection, library and configurator: profiles, grips and new photos. */
+const GLASS_UPDATED = "2026-12-31";
+const isGlassUpdate = (path: string) => /^\/(collecties\/glas|materialenbibliotheek|configurator)(\/|$)/.test(path);
+
+/** The main photos of a page, for Google Images. */
+const IMAGES = new Map<string, string[]>([
+  ...doorPages.map((p): [string, string[]] => [`/${p.slug}`, [p.hero.src]]),
+  ...collecties.map((c): [string, string[]] => [`/collecties/${c.slug}`, [c.hero.src]]),
+  ...GLASS_DOORS.map((d): [string, string[]] => [`/collecties/glas/${d.slug}`, [d.image.src, ...(d.detail ? [d.detail.src] : [])]]),
+  ...STEEL_DOORS.map((d): [string, string[]] => [`/collecties/staal/${d.slug}`, [d.image.src]]),
+]);
 
 const paths: string[] = [
   "/",
@@ -43,7 +54,8 @@ const paths: string[] = [
 export default function sitemap(): MetadataRoute.Sitemap {
   const pages = paths.map((path) => ({
     url: path === "/" ? SITE_URL : `${SITE_URL}${path}`,
-    lastModified: new Date(CONTENT_UPDATED),
+    lastModified: new Date(isGlassUpdate(path) ? GLASS_UPDATED : CONTENT_UPDATED),
+    ...(IMAGES.has(path) ? { images: IMAGES.get(path)!.map((src) => `${SITE_URL}${src}`) } : {}),
   }));
   if (!isModuleOn("journal")) return pages;
   const latest = ARTICLES.map((a) => a.updated).sort().at(-1) ?? CONTENT_UPDATED;

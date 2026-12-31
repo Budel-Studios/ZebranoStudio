@@ -9,12 +9,14 @@ import type { CategorySlug } from "@/data/materialenbibliotheek";
 import { primaryCta } from "@/lib/navigation";
 import { isModuleOn } from "@/lib/site";
 import { pageMetadata } from "@/lib/seo";
+import { shareImage } from "@/lib/share-images";
 import { cn } from "@/lib/utils";
 
 export const metadata = pageMetadata({
   title: m.meta.title,
   description: m.meta.description,
   path: "/materialen",
+  image: shareImage(m.hero),
 });
 
 /** Which part of the materials library each family opens. */
