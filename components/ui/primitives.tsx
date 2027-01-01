@@ -49,19 +49,32 @@ export function DotTitle({ children }: { children: string }) {
 
 export type Crumb = { name: string; path: string };
 
+const HOME_CRUMB: Crumb = { name: "Home", path: "/" };
+
 /**
  * BreadcrumbList JSON-LD on every page; visible only two levels deep (a glass
  * design under its collection), as a quiet "← parent / current" line, as in
  * the Lovable design.
  */
-export function Breadcrumbs({ items, className }: { items: Crumb[]; className?: string }) {
-  const all = [{ name: "Home", path: "/" }, ...items];
+export function Breadcrumbs({
+  items,
+  className,
+  home = HOME_CRUMB,
+  label = "Kruimelpad",
+}: {
+  items: Crumb[];
+  className?: string;
+  /** First crumb; the German and English pages start at their own homepage. */
+  home?: Crumb;
+  label?: string;
+}) {
+  const all = [home, ...items];
   const parent = items.length > 2 ? items[items.length - 2] : null;
   const current = items[items.length - 1];
   return (
     <>
       {parent && current && (
-        <nav aria-label="Kruimelpad" className={cn("flex items-center gap-3 text-[0.8125rem] text-muted-foreground", className)}>
+        <nav aria-label={label} className={cn("flex items-center gap-3 text-[0.8125rem] text-muted-foreground", className)}>
           <Link href={parent.path} className="group inline-flex items-center gap-2 hover:text-foreground">
             <ArrowLeft
               strokeWidth={1.25}
@@ -94,6 +107,7 @@ export function PageHero({
   image,
   video,
   crumbs,
+  home,
   top,
   children,
   imageClassName,
@@ -107,6 +121,7 @@ export function PageHero({
   /** Optional muted ambient video over the image (see AmbientVideo). */
   video?: string;
   crumbs?: Crumb[];
+  home?: Crumb;
   /** Full-width row above the hero, e.g. the four uitvoeringen as tabs. */
   top?: ReactNode;
   children?: ReactNode;
@@ -115,7 +130,7 @@ export function PageHero({
 }) {
   return (
     <section className={cn(container, "pb-24", top ? "pt-28 lg:pt-32" : "pt-32 lg:pt-40")}>
-      {crumbs && <Breadcrumbs items={crumbs} className="mb-8" />}
+      {crumbs && <Breadcrumbs items={crumbs} home={home} className="mb-8" />}
       {top && <div className="mb-12 animate-rise lg:mb-16">{top}</div>}
       <div className="grid gap-12 lg:grid-cols-12 lg:gap-16">
         {/* Size container: on large screens the title scales with its column, so long Dutch words never overflow. */}
@@ -149,6 +164,7 @@ export function PageHeader({
   title,
   intro,
   crumbs,
+  home,
   children,
   className,
 }: {
@@ -156,12 +172,13 @@ export function PageHeader({
   title: ReactNode;
   intro?: ReactNode;
   crumbs?: Crumb[];
+  home?: Crumb;
   children?: ReactNode;
   className?: string;
 }) {
   return (
     <div className={cn(container, "pt-32 lg:pt-40", className)}>
-      {crumbs && <Breadcrumbs items={crumbs} className="mb-8" />}
+      {crumbs && <Breadcrumbs items={crumbs} home={home} className="mb-8" />}
       <header className="grid gap-8 border-b pb-12 lg:grid-cols-12 lg:items-end">
         <div className="animate-rise lg:col-span-7">
           <Eyebrow>{eyebrow}</Eyebrow>
@@ -237,11 +254,14 @@ export function CtaSection({
   title = "Klaar voor een deur die jouw verhaal vertelt?",
   text = "Vertel ons over je ruimte en je ideeën. We denken mee over vorm, materiaal en beslag en sturen je een voorstel op maat.",
   cta = primaryCta,
+  call = `Bel ${company.telefoon}`,
 }: {
   eyebrow?: string;
   title?: string;
   text?: string;
   cta?: { label: string; href: string };
+  /** Text of the phone button. */
+  call?: string;
 }) {
   return (
     <section className="px-3 pb-3 sm:px-4 sm:pb-4">
@@ -258,7 +278,7 @@ export function CtaSection({
                 {cta.label} <Arrow />
               </Link>
               <a href={`tel:${company.telefoonHref}`} className={button({ variant: "outlineLight", size: "lg" })}>
-                Bel {company.telefoon}
+                {call}
               </a>
             </div>
           </Reveal>

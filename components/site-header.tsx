@@ -9,10 +9,8 @@ import { Wordmark } from "@/components/logo";
 import { Arrow } from "@/components/ui/arrow";
 import { button } from "@/components/ui/button";
 import { company } from "@/data/company";
-import { adminLink, headerCta, primaryCta, samenwerkenLink, visibleNav, type NavGroup } from "@/lib/navigation";
+import { headerNl, type HeaderConfig, type NavGroup } from "@/lib/navigation";
 import { cn } from "@/lib/utils";
-
-const NAV = visibleNav();
 
 /**
  * Menu bar from the Lovable design: a floating, hairline-framed bar — the
@@ -21,7 +19,8 @@ const NAV = visibleNav();
  * mega panel (intro + CTA · numbered links · preview image); on small screens
  * the menu becomes a full-screen accordion.
  */
-export function SiteHeader() {
+export function SiteHeader({ config = headerNl }: { config?: HeaderConfig }) {
+  const { labels } = config;
   const [openId, setOpenId] = useState<string | null>(null);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
@@ -60,7 +59,7 @@ export function SiteHeader() {
     };
   }, [mobileOpen]);
 
-  const active = NAV.find((g) => g.id === openId) ?? null;
+  const active = config.nav.find((g) => g.id === openId) ?? null;
 
   return (
     <header className="fixed inset-x-0 top-0 z-50 px-3 pt-3 sm:px-4 sm:pt-4">
@@ -73,13 +72,13 @@ export function SiteHeader() {
           )}
         >
           {/* Left: navigation */}
-          <nav className="flex items-stretch" aria-label="Hoofdmenu">
+          <nav className="flex items-stretch" aria-label={labels.main}>
             <button
               type="button"
               onClick={() => setMobileOpen((v) => !v)}
               aria-expanded={mobileOpen}
               aria-controls="mobiel-menu"
-              aria-label={mobileOpen ? "Menu sluiten" : "Menu openen"}
+              aria-label={mobileOpen ? labels.close : labels.open}
               className="flex items-center gap-3 border-r px-3 text-sm sm:px-4 lg:hidden"
             >
               <span className="relative block h-2.5 w-5" aria-hidden="true">
@@ -96,11 +95,11 @@ export function SiteHeader() {
                   )}
                 />
               </span>
-              <span className="hidden sm:inline">{mobileOpen ? "Sluiten" : "Menu"}</span>
+              <span className="hidden sm:inline">{mobileOpen ? labels.closeShort : labels.menu}</span>
             </button>
 
             <ul className="hidden items-stretch pl-2 lg:flex">
-              {NAV.map((group) => (
+              {config.nav.map((group) => (
                 <li key={group.id} className="flex">
                   <button
                     type="button"
@@ -116,7 +115,7 @@ export function SiteHeader() {
                   </button>
                 </li>
               ))}
-              {[samenwerkenLink, ...(adminLink ? [adminLink] : [])].map((link) => (
+              {config.links.map((link) => (
                 <li key={link.href} className="flex" onMouseEnter={() => setOpenId(null)}>
                   <Link href={link.href} className="flex items-center px-3 text-sm xl:px-4">
                     <span className="link-line" data-active={pathname === link.href}>
@@ -130,8 +129,8 @@ export function SiteHeader() {
 
           {/* Center: logo */}
           <Link
-            href="/"
-            aria-label="Zebrano Studio, naar de homepage"
+            href={config.home}
+            aria-label={labels.home}
             onMouseEnter={() => setOpenId(null)}
             className="flex items-center px-3 text-[1.2rem] text-foreground sm:px-4 sm:text-[1.6rem]"
           >
@@ -143,14 +142,14 @@ export function SiteHeader() {
             <a
               href={`tel:${company.telefoonHref}`}
               className="flex items-center gap-2 px-3 text-sm sm:px-4"
-              aria-label={`Bel ons: ${company.telefoon}`}
+              aria-label={`${labels.call}: ${config.phone}`}
             >
               <Phone strokeWidth={1.25} className="size-4" aria-hidden />
-              <span className="link-line hidden xl:inline">{company.telefoon}</span>
+              <span className="link-line hidden xl:inline">{config.phone}</span>
             </a>
             <div className="hidden items-center p-1.5 sm:flex">
-              <Link href={headerCta.href} className={cn(button({ size: "sm" }), "h-full rounded-[2px]")}>
-                {headerCta.label}
+              <Link href={config.cta.href} className={cn(button({ size: "sm" }), "h-full rounded-[2px]")}>
+                {config.cta.label}
                 <Arrow />
               </Link>
             </div>
@@ -162,7 +161,7 @@ export function SiteHeader() {
       </div>
 
       {/* Mobile menu */}
-      {mobileOpen && <MobileMenu onNavigate={() => setMobileOpen(false)} />}
+      {mobileOpen && <MobileMenu config={config} onNavigate={() => setMobileOpen(false)} />}
     </header>
   );
 }
@@ -232,8 +231,8 @@ function MegaPanel({ group }: { group: NavGroup }) {
   );
 }
 
-function MobileMenu({ onNavigate }: { onNavigate: () => void }) {
-  const [expanded, setExpanded] = useState<string | null>("deuren");
+function MobileMenu({ config, onNavigate }: { config: HeaderConfig; onNavigate: () => void }) {
+  const [expanded, setExpanded] = useState<string | null>(config.nav[0]?.id ?? null);
 
   return (
     <div
@@ -241,7 +240,7 @@ function MobileMenu({ onNavigate }: { onNavigate: () => void }) {
       className="fixed inset-x-0 bottom-0 top-[4.75rem] z-40 animate-in fade-in overflow-y-auto bg-background px-5 pb-10 pt-4 duration-300 lg:hidden"
     >
       <ul className="border-t">
-        {NAV.map((group) => {
+        {config.nav.map((group) => {
           const isOpen = expanded === group.id;
           return (
             <li key={group.id} className="border-b">
@@ -274,7 +273,7 @@ function MobileMenu({ onNavigate }: { onNavigate: () => void }) {
             </li>
           );
         })}
-        {[samenwerkenLink, ...(adminLink ? [adminLink] : [])].map((link) => (
+        {config.links.map((link) => (
           <li key={link.href} className="border-b">
             <Link href={link.href} onClick={onNavigate} className="block py-5 font-display text-3xl font-light">
               {link.label}
@@ -283,16 +282,16 @@ function MobileMenu({ onNavigate }: { onNavigate: () => void }) {
         ))}
       </ul>
       <div className="mt-8 flex flex-col gap-3">
-        <Link href={headerCta.href} onClick={onNavigate} className={button({ size: "lg" })}>
-          {headerCta.label} <Arrow />
+        <Link href={config.cta.href} onClick={onNavigate} className={button({ size: "lg" })}>
+          {config.cta.label} <Arrow />
         </Link>
-        {headerCta !== primaryCta && (
-          <Link href={primaryCta.href} onClick={onNavigate} className={button({ variant: "outline", size: "lg" })}>
-            {primaryCta.label}
+        {config.secondCta && (
+          <Link href={config.secondCta.href} onClick={onNavigate} className={button({ variant: "outline", size: "lg" })}>
+            {config.secondCta.label}
           </Link>
         )}
         <a href={`tel:${company.telefoonHref}`} className={button({ variant: "outline", size: "lg" })}>
-          <Phone strokeWidth={1.25} className="size-4" aria-hidden /> {company.telefoon}
+          <Phone strokeWidth={1.25} className="size-4" aria-hidden /> {config.phone}
         </a>
       </div>
     </div>

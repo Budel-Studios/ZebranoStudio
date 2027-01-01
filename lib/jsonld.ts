@@ -10,7 +10,7 @@ import { SITE_NAME, SITE_URL } from "@/lib/site";
 
 export const ORG_ID = `${SITE_URL}/#organization`;
 
-export function organizationSchema() {
+export function organizationSchema(description?: string) {
   return {
     "@context": "https://schema.org",
     "@type": "HomeAndConstructionBusiness",
@@ -21,6 +21,7 @@ export function organizationSchema() {
     logo: `${SITE_URL}/brand/logo-512.png`,
     image: `${SITE_URL}/og/default.jpg`,
     description:
+      description ??
       "Exclusieve binnendeuren op maat: elk ontwerp als taatsdeur, schuifdeur, draaideur (ook wandvlak) of roomdivider, en boiserie.",
     email: company.email,
     telephone: company.telefoonHref,
@@ -55,7 +56,18 @@ export function breadcrumbSchema(items: Array<{ name: string; path: string }>) {
   };
 }
 
-export function serviceSchema({ name, description, path }: { name: string; description: string; path: string }) {
+export function serviceSchema({
+  name,
+  description,
+  path,
+  area = "Nederland",
+}: {
+  name: string;
+  description: string;
+  path: string;
+  /** The Netherlands, in the language of the page. */
+  area?: string;
+}) {
   return {
     "@context": "https://schema.org",
     "@type": "Service",
@@ -63,7 +75,7 @@ export function serviceSchema({ name, description, path }: { name: string; descr
     description,
     url: `${SITE_URL}${path}`,
     provider: { "@id": ORG_ID },
-    areaServed: { "@type": "Country", name: "Nederland" },
+    areaServed: { "@type": "Country", name: area },
   };
 }
 

@@ -13,10 +13,45 @@ import {
   REDEN_OPTIONS,
   TYPE_OPTIONS,
 } from "@/lib/aanvraag-schema";
+import type { FormCopy } from "@/data/intl/types";
+import type { Lang } from "@/lib/intl";
 import { track } from "@/lib/track";
 import { cn } from "@/lib/utils";
 
 type Errors = Partial<Record<string, string>>;
+
+const labels = (options: readonly { value: string; label: string }[]) => Object.fromEntries(options.map((o) => [o.value, o.label]));
+
+/** Dutch texts; German and English are in data/intl. Without an entry in `errors`, the message of the schema shows. */
+const NL: FormCopy = {
+  iAm: "Ik ben",
+  types: labels(TYPE_OPTIONS),
+  reason: "Reden van contact",
+  reasons: labels(REDEN_OPTIONS),
+  which: "Welke uitvoering?",
+  whichHint: "(optioneel, meer kiezen mag)",
+  whichNote: "Elk ontwerp kan als taatsdeur, schuifdeur, draaideur of roomdivider.",
+  products: labels(PRODUCT_OPTIONS),
+  optional: "(optioneel)",
+  name: "Naam",
+  company: "Bedrijf",
+  city: "Woonplaats",
+  email: "E-mail",
+  phone: "Telefoon",
+  message: "Bericht",
+  placeholder: "Vertel ons over je ruimte, je ideeën en eventueel de maten of planning.",
+  files: "Foto's of tekeningen",
+  filesHint: "(optioneel, max. 4 bestanden, samen 5 MB)",
+  filesChosen: "bestand(en) gekozen",
+  consent: ["Ik ga akkoord met de ", "privacyverklaring", ". We gebruiken je gegevens alleen om op je aanvraag te reageren."],
+  send: "Verstuur aanvraag",
+  sending: "Versturen…",
+  errors: {},
+  tooLarge: "De bestanden zijn samen groter dan 5 MB.",
+  failed: "",
+  notConnected: "",
+  interest: "",
+};
 
 const field =
   "w-full rounded-sm border border-input bg-background px-4 py-3 text-[0.9375rem] text-foreground outline-none transition-colors duration-300 placeholder:text-muted-foreground/70 hover:border-foreground/40 focus:border-foreground";
@@ -32,12 +67,20 @@ export function AanvraagForm({
   initialType = "particulier",
   initialMessage,
   initialProducten = [],
+  lang = "nl",
+  copy: t = NL,
+  privacyHref = "/privacy",
+  thanksHref = "/bedankt",
 }: {
   initialType?: "particulier" | "zakelijk";
   /** Pre-filled message, e.g. when coming from a material or glass design page. */
   initialMessage?: string;
   /** Pre-ticked uitvoering(en), e.g. "taatsdeur" when coming from a design picked as a pivot door. */
   initialProducten?: string[];
+  lang?: Lang;
+  copy?: FormCopy;
+  privacyHref?: string;
+  thanksHref?: string;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -64,7 +107,7 @@ export function AanvraagForm({
     const valid = picked.filter((f) => BIJLAGE_LIMIETEN.types.includes(f.type)).slice(0, BIJLAGE_LIMIETEN.maxAantal);
     const total = valid.reduce((s, f) => s + f.size, 0);
     if (total > BIJLAGE_LIMIETEN.maxBytesTotaal) {
-      setErrors((e) => ({ ...e, bijlagen: "De bestanden zijn samen groter dan 5 MB." }));
+      setErrors((e) => ({ ...e, bijlagen: t.tooLarge }));
       setFiles([]);
       return;
     }
@@ -87,6 +130,7 @@ export function AanvraagForm({
       plaats: String(fd.get("plaats") ?? ""),
       bericht: String(fd.get("bericht") ?? ""),
       privacyAkkoord: fd.get("privacyAkkoord") === "on",
+      taal: lang,
       website: String(fd.get("website") ?? ""),
     };
     const parsed = aanvraagSchema.safeParse(data);
@@ -94,7 +138,7 @@ export function AanvraagForm({
       const next: Errors = {};
       for (const issue of parsed.error.issues) {
         const key = String(issue.path[0] ?? "form");
-        if (!next[key]) next[key] = issue.message;
+        if (!next[key]) next[key] = lang === "nl" ? issue.message : (t.errors[key] ?? t.errors.form!);
       }
       setErrors(next);
       const first = Object.keys(next)[0];
@@ -109,9 +153,13 @@ export function AanvraagForm({
       const res = await submitAanvraag(payload);
       if (res.ok) {
         track("generate_lead", { form: "aanvraag", wens: type });
-        router.push("/bedankt");
+        router.push(thanksHref);
       } else {
-        setServerError(res.error);
+        setServerError(
+          lang === "nl"
+            ? res.error
+            : { invalid: t.errors.form!, files: t.tooLarge, not_configured: t.notConnected, send_failed: t.failed }[res.code],
+        );
       }
     });
   };
@@ -126,7 +174,7 @@ export function AanvraagForm({
   return (
     <form onSubmit={onSubmit} onInput={onFirstInput} noValidate className="space-y-7">
       <fieldset>
-        <legend className={label}>Ik ben</legend>
+        <legend className={label}>{t.iAm}</legend>
         <div className="grid gap-3 sm:grid-cols-2">
           {TYPE_OPTIONS.map((o) => (
             <label
@@ -152,7 +200,7 @@ export function AanvraagForm({
                 aria-hidden
                 className={cn("size-3 rounded-full border", type === o.value ? "border-primary-foreground bg-primary-foreground" : "border-foreground/30")}
               />
-              {o.label}
+              {t.types[o.value]}
             </label>
           ))}
         </div>
@@ -160,12 +208,12 @@ export function AanvraagForm({
 
       <div>
         <label htmlFor="f-reden" className={label}>
-          Reden van contact
+          {t.reason}
         </label>
         <select id="f-reden" value={reden} onChange={(e) => setReden(e.target.value)} className={field}>
           {REDEN_OPTIONS.map((o) => (
             <option key={o.value} value={o.value}>
-              {o.label}
+              {t.reasons[o.value]}
             </option>
           ))}
         </select>
@@ -174,9 +222,9 @@ export function AanvraagForm({
 
       <fieldset>
         <legend className={label}>
-          Welke uitvoering? <span className={optional}>(optioneel, meer kiezen mag)</span>
+          {t.which} <span className={optional}>{t.whichHint}</span>
         </legend>
-        <p className="-mt-1 mb-3 text-[0.8125rem] text-muted-foreground">Elk ontwerp kan als taatsdeur, schuifdeur, draaideur of roomdivider.</p>
+        <p className="-mt-1 mb-3 text-[0.8125rem] text-muted-foreground">{t.whichNote}</p>
         <div className="flex flex-wrap gap-2">
           {PRODUCT_OPTIONS.map((o) => {
             const on = producten.includes(o.value);
@@ -191,7 +239,7 @@ export function AanvraagForm({
                   on ? "border-primary bg-primary text-primary-foreground" : "border-input bg-background hover:border-foreground",
                 )}
               >
-                {o.label}
+                {t.products[o.value]}
               </button>
             );
           })}
@@ -201,7 +249,7 @@ export function AanvraagForm({
       <div className="grid gap-5 sm:grid-cols-2">
         <div>
           <label htmlFor="f-naam" className={label}>
-            Naam
+            {t.name}
           </label>
           <input id="f-naam" name="naam" autoComplete="name" className={field} aria-invalid={!!errors.naam} aria-describedby={errors.naam ? "e-naam" : undefined} />
           {err("naam")}
@@ -209,28 +257,28 @@ export function AanvraagForm({
         {type === "zakelijk" ? (
           <div>
             <label htmlFor="f-bedrijf" className={label}>
-              Bedrijf <span className={optional}>(optioneel)</span>
+              {t.company} <span className={optional}>{t.optional}</span>
             </label>
             <input id="f-bedrijf" name="bedrijf" autoComplete="organization" className={field} />
           </div>
         ) : (
           <div>
             <label htmlFor="f-plaats" className={label}>
-              Woonplaats <span className={optional}>(optioneel)</span>
+              {t.city} <span className={optional}>{t.optional}</span>
             </label>
             <input id="f-plaats" name="plaats" autoComplete="address-level2" className={field} />
           </div>
         )}
         <div>
           <label htmlFor="f-email" className={label}>
-            E-mail
+            {t.email}
           </label>
           <input id="f-email" name="email" type="email" autoComplete="email" className={field} aria-invalid={!!errors.email} aria-describedby={errors.email ? "e-email" : undefined} />
           {err("email")}
         </div>
         <div>
           <label htmlFor="f-telefoon" className={label}>
-            Telefoon <span className={optional}>(optioneel)</span>
+            {t.phone} <span className={optional}>{t.optional}</span>
           </label>
           <input id="f-telefoon" name="telefoon" type="tel" autoComplete="tel" className={field} aria-invalid={!!errors.telefoon} />
           {err("telefoon")}
@@ -239,14 +287,14 @@ export function AanvraagForm({
 
       <div>
         <label htmlFor="f-bericht" className={label}>
-          Bericht
+          {t.message}
         </label>
         <textarea
           id="f-bericht"
           name="bericht"
           rows={6}
           defaultValue={initialMessage}
-          placeholder="Vertel ons over je ruimte, je ideeën en eventueel de maten of planning."
+          placeholder={t.placeholder}
           className={field}
           aria-invalid={!!errors.bericht}
           aria-describedby={errors.bericht ? "e-bericht" : undefined}
@@ -256,7 +304,7 @@ export function AanvraagForm({
 
       <div>
         <label htmlFor="f-bijlagen" className={label}>
-          Foto&apos;s of tekeningen <span className={optional}>(optioneel, max. 4 bestanden, samen 5 MB)</span>
+          {t.files} <span className={optional}>{t.filesHint}</span>
         </label>
         <input
           id="f-bijlagen"
@@ -266,7 +314,7 @@ export function AanvraagForm({
           onChange={(e) => onFiles(e.target.files)}
           className="block w-full text-sm text-muted-foreground file:mr-4 file:h-9 file:cursor-pointer file:rounded-sm file:border file:border-input file:bg-background file:px-4 file:text-[0.8125rem] file:text-foreground hover:file:border-foreground"
         />
-        {files.length > 0 && <p className="mt-2 text-sm text-muted-foreground">{files.length} bestand(en) gekozen</p>}
+        {files.length > 0 && <p className="mt-2 text-sm text-muted-foreground">{files.length} {t.filesChosen}</p>}
         {err("bijlagen")}
       </div>
 
@@ -282,11 +330,11 @@ export function AanvraagForm({
         <label className="flex items-start gap-3 text-sm leading-relaxed text-muted-foreground">
           <input id="f-privacyAkkoord" name="privacyAkkoord" type="checkbox" className="mt-0.5 size-4 accent-primary" />
           <span>
-            Ik ga akkoord met de{" "}
-            <Link href="/privacy" className="link-line text-foreground">
-              privacyverklaring
+            {t.consent[0]}
+            <Link href={privacyHref} className="link-line text-foreground">
+              {t.consent[1]}
             </Link>
-            . We gebruiken je gegevens alleen om op je aanvraag te reageren.
+            {t.consent[2]}
           </span>
         </label>
         {err("privacyAkkoord")}
@@ -299,7 +347,7 @@ export function AanvraagForm({
       )}
 
       <button type="submit" disabled={pending} className={button({ size: "lg" })}>
-        {pending ? "Versturen…" : "Verstuur aanvraag"}
+        {pending ? t.sending : t.send}
         <Arrow />
       </button>
     </form>

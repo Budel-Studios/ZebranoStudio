@@ -1,10 +1,11 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { LanguageLinks } from "@/components/language-links";
 import { GiantWordmark } from "@/components/logo";
 import { Arrow } from "@/components/ui/arrow";
 import { button } from "@/components/ui/button";
 import { company } from "@/data/company";
-import { visibleFooterColumns } from "@/lib/navigation";
+import { footerNl, type FooterConfig } from "@/lib/navigation";
 
 function ColTitle({ children }: { children: ReactNode }) {
   return (
@@ -17,20 +18,21 @@ function ColTitle({ children }: { children: ReactNode }) {
  * three link columns and contact, the giant wordmark (its door opens a
  * little further on hover) and the legal line with the MTB Bouw trade name.
  */
-export function SiteFooter() {
+export function SiteFooter({ config = footerNl() }: { config?: FooterConfig }) {
+  const { labels } = config;
   return (
     <footer className="px-3 pb-3 sm:px-4 sm:pb-4">
       <div className="mx-auto max-w-[1600px] overflow-hidden rounded-sm bg-sage px-6 pt-16 text-sage-foreground sm:px-10 lg:px-14 lg:pt-20">
         <div className="grid gap-14 lg:grid-cols-12">
           <div className="lg:col-span-4">
-            <h2 className="max-w-[16ch] text-4xl leading-[1.1] sm:text-[2.75rem]">Luxe deuren, voor iedereen bereikbaar.</h2>
-            <Link href="/collecties" className={`${button({ size: "md" })} mt-8`}>
-              Bekijk de collecties <Arrow />
+            <h2 className="max-w-[16ch] text-4xl leading-[1.1] sm:text-[2.75rem]">{config.line}</h2>
+            <Link href={config.cta.href} className={`${button({ size: "md" })} mt-8`}>
+              {config.cta.label} <Arrow />
             </Link>
           </div>
 
           <div className="grid grid-cols-2 gap-10 sm:grid-cols-4 lg:col-span-8">
-            {visibleFooterColumns().map((col) => (
+            {config.columns.map((col) => (
               <nav key={col.title} aria-label={col.title}>
                 <ColTitle>{col.title}</ColTitle>
                 <ul className="space-y-2.5 text-[0.9375rem]">
@@ -45,16 +47,22 @@ export function SiteFooter() {
               </nav>
             ))}
             <div>
-              <ColTitle>Contact</ColTitle>
+              <ColTitle>{labels.contact}</ColTitle>
               <address className="space-y-2.5 text-[0.9375rem] not-italic">
                 <p>
                   {company.adres}
                   <br />
                   {company.postcodePlaats}
+                  {config.country && (
+                    <>
+                      <br />
+                      {config.country}
+                    </>
+                  )}
                 </p>
                 <p>
                   <a href={`tel:${company.telefoonHref}`} className="link-line">
-                    {company.telefoon}
+                    {config.phone}
                   </a>
                 </p>
                 <p>
@@ -62,15 +70,15 @@ export function SiteFooter() {
                     {company.email}
                   </a>
                 </p>
-                <p className="text-sage-foreground/60">Bezoek op afspraak</p>
+                <p className="text-sage-foreground/60">{labels.visit}</p>
               </address>
             </div>
           </div>
         </div>
 
         <Link
-          href="/"
-          aria-label="Zebrano Studio, naar de homepage"
+          href={config.home}
+          aria-label={labels.home}
           className="mt-16 block border-t border-sage-foreground/15 pt-10 text-background lg:mt-20"
         >
           <GiantWordmark />
@@ -94,8 +102,9 @@ export function SiteFooter() {
               </a>
             </li>
           </ul>
+          <LanguageLinks label={labels.languages} />
           <p className="text-sage-foreground/70">
-            © {new Date().getFullYear()} {company.naam} · een handelsnaam van {company.entiteit} · KvK {company.kvk}
+            © {new Date().getFullYear()} {company.naam} · {labels.tradeName} {company.entiteit} · KvK {company.kvk}
           </p>
         </div>
       </div>

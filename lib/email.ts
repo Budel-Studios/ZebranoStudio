@@ -1,6 +1,8 @@
 import "server-only";
 import { company } from "@/data/company";
+import { fill, getCopy } from "@/data/intl";
 import { type AanvraagData, summarize } from "@/lib/aanvraag-schema";
+import { LANG_NAMES } from "@/lib/intl";
 import { deliverMail, LEAD_MAILBOX } from "@/lib/mail-transport";
 
 /**
@@ -18,6 +20,7 @@ export type Bijlage = { filename: string; contentType: string; content: Buffer }
 function fields(d: AanvraagData, bijlagen: number): Array<[string, string]> {
   return [
     ...summarize(d),
+    ...(d.taal === "nl" ? [] : ([["Taal", LANG_NAMES[d.taal]]] as Array<[string, string]>)),
     ["Naam", d.naam],
     ["Bedrijf", d.bedrijf || "—"],
     ["E-mail", d.email],
@@ -27,7 +30,7 @@ function fields(d: AanvraagData, bijlagen: number): Array<[string, string]> {
   ];
 }
 
-function html(title: string, rows: Array<[string, string]>, footer: string): string {
+function html(title: string, rows: Array<[string, string]>, footer: string, lang = "nl", brand = "een merk van MTB Bouw"): string {
   const tr = rows
     .map(
       ([l, v]) => `
@@ -38,12 +41,12 @@ function html(title: string, rows: Array<[string, string]>, footer: string): str
     )
     .join("");
   return `<!doctype html>
-<html lang="nl">
+<html lang="${lang}">
 <body style="margin:0;background:#f2f0ea;font-family:Arial,Helvetica,sans-serif;color:#2a2a2a;">
   <div style="max-width:640px;margin:0 auto;padding:24px;">
     <div style="background:#2f3a2a;color:#f2f0ea;padding:20px 24px;border-radius:10px 10px 0 0;">
       <p style="margin:0;font-size:18px;font-weight:700;">${escapeHtml(title)}</p>
-      <p style="margin:6px 0 0;font-size:13px;color:#c2c2b0;">Zebrano Studio &middot; een merk van MTB Bouw</p>
+      <p style="margin:6px 0 0;font-size:13px;color:#c2c2b0;">Zebrano Studio &middot; ${escapeHtml(brand)}</p>
     </div>
     <div style="background:#ffffff;border:1px solid #e1dbcb;border-top:none;border-radius:0 0 10px 10px;padding:8px 0;">
       <table style="width:100%;border-collapse:collapse;font-size:14px;">${tr}
@@ -53,6 +56,33 @@ function html(title: string, rows: Array<[string, string]>, footer: string): str
   </div>
 </body>
 </html>`;
+}
+
+/** Texts of the confirmation mail. */
+function confirmation(d: AanvraagData) {
+  if (d.taal === "nl") {
+    const questions = `Vragen in de tussentijd? Bel ${company.telefoon} of antwoord op deze e-mail.`;
+    return {
+      subject: "Je aanvraag bij Zebrano Studio is binnen",
+      title: "Bedankt, je aanvraag is binnen",
+      hello: "Hoi",
+      thanks: "Bedankt voor je bericht. We bekijken je wensen en nemen contact met je op om de volgende stap te bespreken.",
+      sent: "Dit heb je ons gestuurd:",
+      questions,
+      footer: `We nemen contact met je op. ${questions}`,
+      bye: "Hartelijke groet,",
+      brand: "een merk van MTB Bouw",
+      rows: summarize(d),
+    };
+  }
+  const t = getCopy(d.taal);
+  const questions = fill(t.mail.questions, company.telefoonInt);
+  const rows: Array<[string, string]> = [
+    [t.form.reason, t.form.reasons[d.reden] ?? d.reden],
+    ...(d.producten.length ? ([[t.doorPage.type, d.producten.map((p) => t.form.products[p] ?? p).join(", ")]] as Array<[string, string]>) : []),
+    [t.form.message, d.bericht],
+  ];
+  return { ...t.mail, questions, footer: questions, rows };
 }
 
 /**
@@ -78,30 +108,27 @@ export async function sendAanvraagEmail(
   });
   if (!lead.ok) return lead;
 
-  // Confirmation to the visitor. A failed confirmation never fails the request.
+  // Confirmation to the visitor, in the language of the page. A failed confirmation never fails the request.
+  const c = confirmation(d);
   await deliverMail({
     to: d.email,
     fromName: "Zebrano Studio",
     replyTo: LEAD_MAILBOX,
-    subject: "Je aanvraag bij Zebrano Studio is binnen",
+    subject: c.subject,
     text: [
-      `Hoi ${d.naam},`,
+      `${c.hello} ${d.naam},`,
       "",
-      "Bedankt voor je bericht. We bekijken je wensen en nemen contact met je op om de volgende stap te bespreken.",
+      c.thanks,
       "",
-      "Dit heb je ons gestuurd:",
-      ...summarize(d).map(([l, v]) => `- ${l}: ${v}`),
+      c.sent,
+      ...c.rows.map(([l, v]) => `- ${l}: ${v}`),
       "",
-      `Vragen in de tussentijd? Bel ${company.telefoon} of antwoord op deze e-mail.`,
+      c.questions,
       "",
-      "Hartelijke groet,",
-      "Zebrano Studio — een merk van MTB Bouw",
+      c.bye,
+      `Zebrano Studio — ${c.brand}`,
     ].join("\n"),
-    html: html(
-      "Bedankt, je aanvraag is binnen",
-      [["Hoi", d.naam], ...summarize(d)],
-      `We nemen contact met je op. Vragen in de tussentijd? Bel ${company.telefoon} of antwoord op deze e-mail.`,
-    ),
+    html: html(c.title, [[c.hello, d.naam], ...c.rows], c.footer, d.taal, c.brand),
   }).catch(() => undefined);
 
   return { ok: true };

@@ -1,5 +1,6 @@
+import type { ReactNode } from "react";
 import { ConceptNotice } from "@/components/ui/concept-notice";
-import { container, PageHeader } from "@/components/ui/primitives";
+import { container, type Crumb, PageHeader } from "@/components/ui/primitives";
 import { LEGAL_LAST_UPDATED } from "@/data/company";
 import type { LegalDoc } from "@/data/privacy";
 import { cn } from "@/lib/utils";
@@ -10,33 +11,56 @@ import { cn } from "@/lib/utils";
  */
 export const LEGAL_REVIEWED = false;
 
+/** The words around the document, for another language. */
+export type LegalWords = { eyebrow: string; updated: string; contents: string; draft: string; concept: ReactNode; home?: Crumb };
+
+const WORDS_NL: LegalWords = {
+  eyebrow: "Juridisch",
+  updated: `Laatst bijgewerkt: ${LEGAL_LAST_UPDATED}`,
+  contents: "Inhoud",
+  draft: "Concept",
+  concept: undefined,
+};
+
 /** Legal page: header, contents list on the left (sticky), numbered sections on the right. */
-export function LegalPage({ doc, path }: { doc: LegalDoc; path: string }) {
+export function LegalPage({
+  doc,
+  path,
+  words = WORDS_NL,
+  concept = !LEGAL_REVIEWED,
+}: {
+  doc: LegalDoc;
+  path: string;
+  words?: LegalWords;
+  /** Show that the text still has to be reviewed. */
+  concept?: boolean;
+}) {
   const anchor = (i: number) => `artikel-${i + 1}`;
   return (
     <>
       <PageHeader
-        eyebrow="Juridisch"
+        eyebrow={words.eyebrow}
         title={doc.title}
-        crumbs={[{ name: doc.title, path }]}
+        crumbs={[{ name: doc.title.replaceAll("\u00AD", ""), path }]}
+        home={words.home}
         intro={
           <>
             <p>{doc.intro}</p>
-            <p className="text-sm">Laatst bijgewerkt: {LEGAL_LAST_UPDATED}</p>
+            <p className="text-sm">{words.updated}</p>
           </>
         }
       />
 
       <div className={cn(container, "pb-24 pt-12 lg:pb-32")}>
-        {!LEGAL_REVIEWED && (
+        {concept && (
           <div className="mb-14 max-w-3xl">
-            <ConceptNotice />
+            <ConceptNotice label={words.draft}>{words.concept}</ConceptNotice>
           </div>
         )}
         <div className="grid gap-12 lg:grid-cols-12 lg:gap-16">
-          <nav aria-label="Inhoud" className="hidden lg:col-span-3 lg:block">
+          <nav aria-label={words.contents} className="hidden lg:col-span-3 lg:block">
             <div className="sticky top-28">
-              <p className="text-[0.6875rem] font-medium uppercase tracking-[0.22em] text-muted-foreground">Inhoud</p>
+              <p className="text-[0.6875rem] font-medium uppercase tracking-[0.22em] text-muted-foreground">{words.contents}</p>
               <ol className="mt-5 space-y-2.5 text-[0.9375rem]">
                 {doc.sections.map((s, i) => (
                   <li key={s.title} className="flex gap-3">

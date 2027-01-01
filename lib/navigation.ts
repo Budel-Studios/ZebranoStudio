@@ -1,3 +1,4 @@
+import { company } from "@/data/company";
 import { UITVOERINGEN } from "@/data/uitvoeringen";
 import { IMAGES, PHOTOS, type Img } from "@/lib/images";
 import { isModuleOn, type ModuleKey } from "@/lib/site";
@@ -150,6 +151,65 @@ export const footerColumns: Array<{ title: string; links: Array<{ label: string;
     ],
   },
 ];
+
+/** Everything in the menu bar that depends on the language. The Dutch one is below, the others come from lib/intl-nav.ts. */
+export type HeaderConfig = {
+  home: string;
+  nav: NavGroup[];
+  /** Plain links next to the groups. */
+  links: Array<{ label: string; href: string }>;
+  cta: { label: string; href: string };
+  /** Second button in the mobile menu, when it differs from `cta`. */
+  secondCta?: { label: string; href: string };
+  phone: string;
+  labels: { main: string; open: string; close: string; menu: string; closeShort: string; home: string; call: string };
+};
+
+export const headerNl: HeaderConfig = {
+  home: "/",
+  nav: visibleNav(),
+  links: [samenwerkenLink, ...(adminLink ? [adminLink] : [])],
+  cta: headerCta,
+  secondCta: headerCta !== primaryCta ? primaryCta : undefined,
+  phone: company.telefoon,
+  labels: {
+    main: "Hoofdmenu",
+    open: "Menu openen",
+    close: "Menu sluiten",
+    menu: "Menu",
+    closeShort: "Sluiten",
+    home: "Zebrano Studio, naar de homepage",
+    call: "Bel ons",
+  },
+};
+
+export type FooterConfig = {
+  home: string;
+  line: string;
+  cta: { label: string; href: string };
+  columns: Array<{ title: string; links: Array<{ label: string; href: string }> }>;
+  phone: string;
+  /** Country under the address, on the German and English pages. */
+  country?: string;
+  labels: { contact: string; visit: string; home: string; tradeName: string; languages: string };
+};
+
+export function footerNl(): FooterConfig {
+  return {
+    home: "/",
+    line: "Luxe deuren, voor iedereen bereikbaar.",
+    cta: { label: "Bekijk de collecties", href: "/collecties" },
+    columns: visibleFooterColumns(),
+    phone: company.telefoon,
+    labels: {
+      contact: "Contact",
+      visit: "Bezoek op afspraak",
+      home: "Zebrano Studio, naar de homepage",
+      tradeName: "een handelsnaam van",
+      languages: "Taal",
+    },
+  };
+}
 
 export function visibleFooterColumns() {
   return footerColumns.map((c) => ({ ...c, links: c.links.filter((l) => isModuleOn(l.module)) }));

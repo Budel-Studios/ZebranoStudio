@@ -49,6 +49,20 @@ const redirects: Array<{ source: string; destination: string; permanent?: boolea
 ];
 
 /**
+ * The other domains: zebranostudio.de opens the German pages, zebranostudio.nl
+ * the Dutch ones. All pages live on www.zebranostudio.com, so Google sees one
+ * website. Works once both domains point to this project in Vercel.
+ */
+const SITE = "https://www.zebranostudio.com";
+const host = (value: string) => [{ type: "host" as const, value: `(?:www\\.)?${value}` }];
+const domainRedirects = [
+  { source: "/", has: host("zebranostudio\\.de"), destination: `${SITE}/de`, permanent: true },
+  { source: "/de/:path*", has: host("zebranostudio\\.de"), destination: `${SITE}/de/:path*`, permanent: true },
+  { source: "/:path*", has: host("zebranostudio\\.de"), destination: `${SITE}/de/:path*`, permanent: true },
+  { source: "/:path*", has: host("zebranostudio\\.nl"), destination: `${SITE}/:path*`, permanent: true },
+];
+
+/**
  * GitHub Codespaces preview (.devcontainer): the dev server is reached via
  * <codespace>-3000.app.github.dev, so that host must be allowed for dev
  * assets and server actions. Only set inside a codespace.
@@ -61,6 +75,8 @@ const codespacesHosts =
 const nextConfig: NextConfig = {
   ...(codespacesHosts.length ? { allowedDevOrigins: codespacesHosts } : {}),
   experimental: {
+    // One 404 page for the whole site: there is a root layout per language (app/global-not-found.tsx).
+    globalNotFound: true,
     serverActions: {
       // The request form can carry a few (client-side compressed) photos.
       bodySizeLimit: "6mb",
@@ -68,7 +84,7 @@ const nextConfig: NextConfig = {
     },
   },
   async redirects() {
-    return redirects.map((r) => ({ permanent: true, ...r }));
+    return [...domainRedirects, ...redirects.map((r) => ({ permanent: true, ...r }))];
   },
 };
 

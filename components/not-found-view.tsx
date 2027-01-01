@@ -1,13 +1,7 @@
-import type { Metadata } from "next";
 import Link from "next/link";
 import { Arrow } from "@/components/ui/arrow";
 import { button } from "@/components/ui/button";
 import { DotTitle, Eyebrow } from "@/components/ui/primitives";
-
-export const metadata: Metadata = {
-  title: "Pagina niet gevonden (404)",
-  robots: { index: false, follow: true },
-};
 
 const suggesties = [
   { label: "Taatsdeuren", href: "/taatsdeuren" },
@@ -18,7 +12,8 @@ const suggesties = [
   { label: "Contact", href: "/contact" },
 ];
 
-export default function NotFound() {
+/** 404 in Dutch, with the way to the German and English site below (language links in the footer). */
+export function NotFoundView() {
   return (
     <section className="flex min-h-[80vh] items-center justify-center px-4 pb-24 pt-36">
       <div className="max-w-xl animate-rise text-center">

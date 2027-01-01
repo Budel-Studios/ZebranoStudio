@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { languageAlternates } from "@/lib/intl";
 import { SITE_NAME } from "@/lib/site";
 
 /**
@@ -42,6 +43,7 @@ export function pageMetadata({
   noindex = false,
   type = "website",
   image,
+  locale = "nl_NL",
 }: {
   title?: string;
   absoluteTitle?: string;
@@ -52,19 +54,22 @@ export function pageMetadata({
   type?: "website" | "article";
   /** Optional page-specific share image (path under /public). */
   image?: { url: string; alt: string };
+  /** Open Graph locale of the page. */
+  locale?: string;
 }): Metadata {
   const fullTitle = absoluteTitle ?? `${title} | ${SITE_NAME}`;
   const og = image ? { ...image, width: 1200, height: 630 } : DEFAULT_OG_IMAGE;
   return {
     title: absoluteTitle ? { absolute: absoluteTitle } : title,
     description,
-    alternates: { canonical: path },
+    // hreflang for pages that also exist in German or English (lib/intl.ts).
+    alternates: { canonical: path, ...(noindex ? {} : { languages: languageAlternates(path) }) },
     openGraph: {
       title: fullTitle,
       description,
       url: path,
       siteName: SITE_NAME,
-      locale: "nl_NL",
+      locale,
       type,
       images: [og],
     },

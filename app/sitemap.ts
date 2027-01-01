@@ -5,6 +5,7 @@ import { STEEL_DOORS } from "@/data/staaldeuren";
 import { ARTICLES } from "@/data/journaal";
 import { MATERIALS } from "@/data/materialenbibliotheek";
 import { doorPages } from "@/data/producten";
+import { INTL_LANGS, intlKeys, intlPath, isIndexed, languageAlternates } from "@/lib/intl";
 import { isModuleOn, SITE_URL } from "@/lib/site";
 
 /**
@@ -16,6 +17,8 @@ import { isModuleOn, SITE_URL } from "@/lib/site";
 const CONTENT_UPDATED = "2026-12-23";
 /** Glass collection, library and configurator: profiles, grips and new photos. */
 const GLASS_UPDATED = "2026-12-31";
+/** German and English pages. */
+const INTL_UPDATED = "2027-01-01";
 const isGlassUpdate = (path: string) => /^\/(collecties\/glas|materialenbibliotheek|configurator)(\/|$)/.test(path);
 
 /** The main photos of a page, for Google Images. */
@@ -51,12 +54,35 @@ const paths: string[] = [
   "/cookiebeleid",
 ];
 
+const absolute = (path: string) => (path === "/" ? SITE_URL : `${SITE_URL}${path}`);
+
+/** The same page in the other languages (hreflang), when there is one. */
+function languages(path: string) {
+  const found = languageAlternates(path);
+  return found ? { alternates: { languages: Object.fromEntries(Object.entries(found).map(([l, p]) => [l, absolute(p)])) } } : {};
+}
+
+const images = (path: string) => (IMAGES.has(path) ? { images: IMAGES.get(path)!.map((src) => `${SITE_URL}${src}`) } : {});
+
+/** /de and /en; the photos are those of the Dutch page. */
+function intlPages(): MetadataRoute.Sitemap {
+  return INTL_LANGS.flatMap((lang) =>
+    intlKeys.filter(isIndexed).map((key) => {
+      const path = intlPath(lang, key);
+      const nl = languageAlternates(path)?.nl;
+      return { url: absolute(path), lastModified: new Date(INTL_UPDATED), ...languages(path), ...(nl ? images(nl) : {}) };
+    }),
+  );
+}
+
 export default function sitemap(): MetadataRoute.Sitemap {
-  const pages = paths.map((path) => ({
-    url: path === "/" ? SITE_URL : `${SITE_URL}${path}`,
+  const dutch = paths.map((path) => ({
+    url: absolute(path),
     lastModified: new Date(isGlassUpdate(path) ? GLASS_UPDATED : CONTENT_UPDATED),
-    ...(IMAGES.has(path) ? { images: IMAGES.get(path)!.map((src) => `${SITE_URL}${src}`) } : {}),
+    ...languages(path),
+    ...images(path),
   }));
+  const pages = [...dutch, ...intlPages()];
   if (!isModuleOn("journal")) return pages;
   const latest = ARTICLES.map((a) => a.updated).sort().at(-1) ?? CONTENT_UPDATED;
   return [

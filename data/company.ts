@@ -23,6 +23,8 @@ export const company = {
   email: "info@mtbbouw.com",
   telefoon: "053 206 50 71",
   telefoonHref: "+31532065071",
+  /** With country code, for the German and English pages. */
+  telefoonInt: "+31 53 206 50 71",
   whatsapp: "+31 6 42 99 70 18",
   whatsappHref: "31642997018",
   openingstijden: "Ma–Vr 08:00–17:00",
